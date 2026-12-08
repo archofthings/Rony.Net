@@ -45,7 +45,7 @@ namespace Rony.Net
         private readonly ConcurrentDictionary<object, ClientConnection> _connectionsBySender = new ConcurrentDictionary<object, ClientConnection>();
         private CancellationTokenSource _cancellation;
         private Task _listenTask;
-        private int _lastConnectionId;
+        private readonly System.Runtime.CompilerServices.StrongBox<int> _lastConnectionId;
         private readonly Queue<string> _lifecycleLog = new Queue<string>();
         private bool _writingLifecycleLog;
         private TaskCompletionSource<bool> _lifecycleLogDrained;
@@ -123,10 +123,16 @@ namespace Rony.Net
         public event EventHandler<ReceivedRequest> RequestReceived;
 
         /// <summary>Creates a mock server on top of <paramref name="listener"/>. Call <see cref="Start"/> to begin listening.</summary>
-        public MockServer(IListener listener)
+        public MockServer(IListener listener) : this(listener, new RequestHandler(), new System.Runtime.CompilerServices.StrongBox<int>())
+        {
+        }
+
+        // The handler and the connection id counter are shared by the servers of a MockServerSet, so ids stay unique in the shared journal.
+        internal MockServer(IListener listener, RequestHandler mock, System.Runtime.CompilerServices.StrongBox<int> connectionIds)
         {
             _listener = listener ?? throw new ArgumentNullException(nameof(listener));
-            Mock = new RequestHandler();
+            Mock = mock;
+            _lastConnectionId = connectionIds;
 
             _connectionListener = listener as IConnectionListener;
             _faultListener = listener as IFaultInjectionListener;
@@ -149,7 +155,7 @@ namespace Rony.Net
         /// are resolved against the current directory.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="json"/> is null.</exception>
-        /// <exception cref="FormatException">The text is not valid JSON or the configuration is invalid; the message names the problem and where it is.</exception>
+        /// <exception cref="FormatException">The text is not valid JSON or the configuration is invalid (also when <c>servers</c> has more than one entry: use <see cref="MockServerSet"/>); the message names the problem and where it is.</exception>
         public static MockServer FromJson(string json) => FromJson(json, null);
 
         /// <summary>
@@ -679,7 +685,7 @@ namespace Rony.Net
                 }
             }
 
-            var connection = new ClientConnection(this, Interlocked.Increment(ref _lastConnectionId), sender, remoteEndPoint, tls);
+            var connection = new ClientConnection(this, Interlocked.Increment(ref _lastConnectionId.Value), sender, remoteEndPoint, tls);
             _connectionsBySender[sender] = connection;
             DropRecords(_connections.Record(connection, _maxConnectionRecords, c => !c.IsOpen));
             try

@@ -36,6 +36,18 @@ The mock server. Wraps a listener and answers requests with the responses config
 | `IListener Listener` | The listener the server was created with, for example `((UnixSocketServer)server.Listener).Path` |
 | `void Replay(Recording recording)` | Adds rules that answer like the recorded server; see [Record and Replay](Record-and-Replay). Throws `ArgumentException` for requests that already have a rule |
 
+**MockServerSet** (namespace `Rony.Net`): several servers from one [configuration](Configuration-Files#several-servers), sharing one `Mock`. `IDisposable`, `IAsyncDisposable`.
+
+| Member | Description |
+|---|---|
+| `static MockServerSet FromJson(string json, string baseDirectory = null, ConfigurationOverrides overrides = null)` | The servers of a configuration (one for a file with `server`); not started. `overrides.Port` with more than one server throws `ArgumentException` |
+| `static MockServerSet FromFile(string path, ConfigurationOverrides overrides = null)` | Same, reading the JSON from a file |
+| `IReadOnlyList<MockServer> Servers` | The servers, in file order |
+| `RequestHandler Mock` | The handler shared by all servers |
+| `void ReloadJson(string json, string baseDirectory = null)` / `void ReloadFile(string path)` | Replace the shared rules like `MockServer.ReloadJson` |
+| `void Start()` / `void Stop()` / `Task StopAsync()` | Start all (on a failure the others are stopped and the exception is thrown) or stop all |
+| `void Dispose()` / `ValueTask DisposeAsync()` | Stop and dispose all servers |
+
 **Connections** (TCP; on other listeners `Connections` is empty and the methods throw `NotSupportedException`). See [Connections and Push](Connections-and-Push).
 
 | Member | Description |

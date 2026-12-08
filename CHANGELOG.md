@@ -10,6 +10,10 @@ No breaking changes.
 - `ForwardTo(host, port, tls, certificateValidation)` on a rule, `OnConnect()` or `OnUnmatched()` passes the request to a real
   server and relays its bytes back to the client, so a mock answers some requests itself and passes the rest through. TCP, TLS and
   Unix socket listeners; a configuration file does the same with `"forwardTo": { "host", "port", "tls" }`.
+- One configuration file can describe several servers: `"servers": [ ... ]` instead of `"server"`, all sharing the rules, the scenario state
+  and the request journal (for example the TCP and the UDP port of one device). `MockServerSet.FromFile` / `FromJson` create them,
+  `rony run` serves them all (one `Listening on` line each, log lines prefixed with transport and port). `--port` is not allowed with
+  several servers. `MockServer.FromFile` still takes a file with one server.
 
 ## 1.5.0
 

@@ -12,15 +12,14 @@ Related items are grouped so that each version has one theme. The version number
 
 | Version | Theme | Items |
 |---|---|---|
-| 1.6.0 | Files and proxying: say more in a file, mock only a part | 21, 22, 24, 29, 35 (in this order; 23 is done) |
+| 1.6.0 | Files and proxying: say more in a file, mock only a part | 22, 24, 29, 35 (in this order; 21 and 23 are done) |
 | 1.7.0 | Network conditions: resilience testing | 30, 31 |
 | 1.8.0 | Binary, long-lived and well-known protocols | 26, 27, 36, 33 |
 | any time | Small and independent | 37, 38, 39 |
 | later | Waiting for a request | 25, 28, 32, 40 |
 
 1.6.0, 1.7.0 and 1.8.0 do not depend on each other and can swap; items 29 and 31 build on the pass-through
-(`ForwardTo`, done in 1.6.0). Within 1.6.0, item 21 comes before 22 and 24 because they add to the file format it
-extends, and 24 before 29. Item 36 comes before the SMTP recipe of item 33.
+(`ForwardTo`, done in 1.6.0). Within 1.6.0, item 24 comes before 29. Item 36 comes before the SMTP recipe of item 33.
 
 Items 29 to 34 come from a look at what comparable tools offer (mountebank, Toxiproxy, MockServer's TCP chaos profile,
 Mockly) in October 2026; they are the features those tools have for raw TCP that Rony.Net lacks. Items 35 to 40 and
@@ -31,8 +30,6 @@ issues then, so the order is a judgement, not measured demand.
 
 What a file can say, and mocking only a part of a real service.
 
-- **21. Several listeners in one file:** a `servers` array, so one configuration and one `rony run` serve, for example,
-  the TCP and the UDP port of the same device, sharing rules and state where asked.
 - **22. Faults in configuration files:** truncated, corrupted, chunked and throttled responses, and failing TLS
   handshakes, which today need code.
 - **24. Recording to configuration file:** `rony convert <recording.json>` and an API for it, so a recording becomes an
