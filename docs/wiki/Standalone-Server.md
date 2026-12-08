@@ -108,6 +108,16 @@ Options: `--port <N>`, `--address <ip>`, `--tls` (a generated self-signed certif
 `run`), `--quiet` and the framing options.
 Use the same framing as when recording. An invalid recording exits with 2.
 
+## rony convert
+```console
+rony convert login.json --delimiter "\n" --out login.mock.json
+```
+Turns a recording into a [configuration file](Configuration-Files) with the rules `rony replay` would use, so you can edit it and
+run it with `rony run`; see [Record and Replay](Record-and-Replay#turn-a-recording-into-a-configuration-file). Without `--out` the file
+is printed to the standard output. Options: `--out <config.json>` (written atomically; an existing file is not overwritten (exit 2)
+without `--force`) and the framing options, which become `server.framing` (without one, the file has no `server` section).
+Recorded times are not converted. An invalid recording exits with 2.
+
 ## Journal
 `rony run` and `rony replay` write every received request to the `--journal` file as one line of JSON, so a test in any
 language can check what the mock received:

@@ -1,4 +1,7 @@
+using Rony.Handlers;
 using Rony.Helpers;
+using Rony.Interfaces;
+using Rony.Listeners;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -136,6 +139,20 @@ namespace Rony.Models
             builder.Append(connections.Count == 0 ? "]\n}" : "\n  ]\n}");
             return builder.ToString();
         }
+
+        /// <summary>
+        /// The recording as a configuration file (format version 1) with the rules <c>MockServer.Replay</c> would add, to edit by hand
+        /// and load with <c>MockServer.FromJson</c> or <c>rony run</c>: a rule per distinct request, several recorded replies as
+        /// <c>replies</c> (the last one repeats), a recorded close as <c>disconnect</c>, and the messages before the first request as
+        /// <c>onConnect</c>. Recorded times (<see cref="RecordedMessage.Offset"/>) are not converted.
+        /// </summary>
+        /// <param name="framing">The framing of the protocol: written as <c>server.framing</c>, and used to join several server messages
+        /// for one request into one reply (delimiter and start/end framings only). Null writes no <c>server</c> section (the replies are
+        /// then joined without framing).</param>
+        /// <exception cref="ArgumentException"><paramref name="framing"/> is not one of the built-in framings (none, delimiter, length prefix,
+        /// fixed length, start/end), which the file can express; or a request got several server messages and the framing is a length
+        /// prefix or fixed length, which frame a whole reply as one message (the message names the request).</exception>
+        public string ToConfigurationJson(IMessageFraming framing = null) => RecordingReplay.ToConfigurationJson(this, framing);
 
         private static void AppendMessage(StringBuilder builder, RecordedMessage message)
         {

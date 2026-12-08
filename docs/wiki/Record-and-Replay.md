@@ -103,8 +103,29 @@ How the recording becomes rules, connection by connection and message by message
 
 Recorded times are not replayed as delays: add `.After(...)` yourself if a test needs them.
 
+## Turn a recording into a configuration file
+When the recording needs more than a few edits, convert it to a [configuration file](Configuration-Files): it has the rules `Replay`
+would add, in a format made for editing (replace a reply by a pattern, add a `state`, a `goTo` or an `afterMs`).
+```csharp
+// the rules Replay would use, as a file to edit by hand
+var framing = MessageFraming.Delimiter("\n");
+File.WriteAllText("login.mock.json", Recording.Load("login.rony.json").ToConfigurationJson(framing));
+
+using var server = MockServer.FromFile("login.mock.json");   // or: rony run login.mock.json
+server.Start();
+```
+- One rule per distinct request. A request that got several replies gets `replies` (the last one repeats, as in `Replay`), a close by
+  the server becomes `"disconnect": true`, and the messages before the first request become `onConnect`. Bodies are written as text, or
+  as `{ "base64": ... }` when they are not.
+- Pass the framing of the protocol: it is written as `server.framing` (none, delimiter, length prefix, fixed length, start/end or STX/ETX; a
+  custom framing throws `ArgumentException`). Without a framing the file has no `server` section.
+- Several server messages for one request are joined into one reply that the listener frames into the same bytes `Replay` sends. That works
+  for no framing, delimiter and start/end (STX/ETX) framings. With a length prefix or fixed length one reply is always one frame, so such a
+  recording throws `ArgumentException` naming the request: use `Replay`, or record one message per request.
+- Recorded times are not converted; add `afterMs` yourself. As with `Replay`, requests are matched one at a time.
+
 ## From the command line
-The `rony record` and `rony replay` commands do the same without code, see [Standalone Server](Standalone-Server#record-a-real-server-once-replay-it-offline).
+The `rony record`, `rony replay` and `rony convert` commands do the same without code, see [Standalone Server](Standalone-Server#record-a-real-server-once-replay-it-offline).
 
 ## Limitations
 - A recording and the proxy's log contain everything sent through the proxy, including credentials and tokens: review them

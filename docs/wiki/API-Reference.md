@@ -251,7 +251,7 @@ A TCP/TLS relay that records the traffic between a client and a real server (no 
 | `void Start()`, `void Stop()`, `Task StopAsync()`, `Dispose()`, `DisposeAsync()` | Lifecycle; stopping closes every relayed connection and waits for it to end |
 | `Task WaitForConnectionsClosedAsync(TimeSpan? timeout = null, CancellationToken = default)` | Completes once a connection was relayed and all have ended; `TimeoutException` after 5 s by default |
 
-`Recording`: `new Recording()`, `IReadOnlyList<RecordedConnection> Connections`, `ToJson()`, `Parse(string)` (throws `FormatException`),
+`Recording`: `new Recording()`, `IReadOnlyList<RecordedConnection> Connections`, `ToJson()`, `string ToConfigurationJson(IMessageFraming framing = null)` (a [configuration file](Record-and-Replay#turn-a-recording-into-a-configuration-file) with the rules `Replay` adds; `ArgumentException` for a framing the file cannot express), `Parse(string)` (throws `FormatException`),
 `Save(string path)`, `Load(string path)`. `RecordedConnection`: `Id`, `IReadOnlyList<RecordedMessage> Messages`.
 `RecordedMessage`: `RecordedSource Source` (`Client` or `Server`), `Body`, `BodyString`, `Offset`, `IsClose`.
 
@@ -281,7 +281,7 @@ also receives IPv4 datagrams; `ArgumentException` for an IPv4 address), `(int po
 See [Test Framework Integration](Test-Framework-Integration).
 
 ## Command-line tool
-`Rony.Net.Cli` (`dotnet tool install --global Rony.Net.Cli`) is the `rony` tool with the commands `run`, `validate`, `record` and `replay`. It has no public .NET API;
+`Rony.Net.Cli` (`dotnet tool install --global Rony.Net.Cli`) is the `rony` tool with the commands `run`, `validate`, `record`, `replay` and `convert`. It has no public .NET API;
 see [Standalone Server](Standalone-Server).
 
 ## Testcontainers module
@@ -307,7 +307,7 @@ UTF-8 extension methods: `string.GetBytes()` and `byte[].GetString()`.
 |---|---|
 | `MockVerificationException` | `Verify...(...)`, `VerifyInOrder(...)`, `VerifyAllRequestsMatched()`, `VerifyConnections(...)`, `Should()` assertions; waits with `FailOnUnmatched` |
 | `TimeoutException` | `WaitForRequestAsync(...)`, `WaitForRequestsAsync(...)`, `WaitForConnection(s)Async(...)`, `WaitForCloseAsync(...)`, `RecordingProxy.WaitForConnectionsClosedAsync(...)` |
-| `ArgumentException` | Configuring the same exact request twice in the same state, or `OnConnect()`/`OnUnmatched()` twice; an empty delimiter; `MockServer.Replay(...)` when a recorded request or greeting is already configured; `ConfigurationOverrides` for a `unix` configuration or an IPv4 address with `server.dualMode`; `RonyBuilder.Build()` without a configuration |
+| `ArgumentException` | Configuring the same exact request twice in the same state, or `OnConnect()`/`OnUnmatched()` twice; an empty delimiter; `Recording.ToConfigurationJson(...)` with a framing the file cannot express; `MockServer.Replay(...)` when a recorded request or greeting is already configured; `ConfigurationOverrides` for a `unix` configuration or an IPv4 address with `server.dualMode`; `RonyBuilder.Build()` without a configuration |
 | `InvalidOperationException` | `Receive(...)` without `Send(...)`; `ReceiveMatch(...)` / `ThenMatch(...)` on a rule that was not started with `Send(Regex)`; a response too long for its length prefix; pushing to a closed connection; an error reply of the control endpoint (`RonyContainer`) |
 | `NotSupportedException` | Connection members on a listener without connections, such as `UdpServer` |
 | `FormatException` | `Recording.Parse(...)` / `Recording.Load(...)` with an invalid recording; `JsonData.Parse(...)` with invalid JSON; `MockServer.FromJson/FromFile`, `ValidateJson/ValidateFile` and `ReloadJson/ReloadFile` with an invalid configuration |

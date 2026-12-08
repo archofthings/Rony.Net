@@ -85,6 +85,40 @@ public class RecordAndReplaySamples
     }
 
     [Fact]
+    public async Task Turn_a_recording_into_a_configuration_file()
+    {
+        var recording = Recording.Parse("""
+            { "version": 1, "connections": [ { "messages": [
+              { "from": "server", "text": "220 ready" },
+              { "from": "client", "text": "LOGIN bob" }, { "from": "server", "text": "230 welcome" }
+            ] } ] }
+            """);
+        var recordingPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".rony.json");
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".mock.json");
+        try
+        {
+            recording.Save(recordingPath);
+
+            // the rules Replay would use, as a file to edit by hand (here: a different greeting)
+            var framing = MessageFraming.Delimiter("\n");
+            File.WriteAllText(path, Recording.Load(recordingPath).ToConfigurationJson(framing).Replace("220 ready", "220 hello"));
+
+            using var server = MockServer.FromFile(path);
+            server.Start();
+
+            using var client = await TcpTestClient.ConnectAsync(server.Port);
+            Assert.Equal("220 hello\n", await client.ReceiveAsync());
+            Assert.Equal("230 welcome\n", await client.SendAndReceiveAsync("LOGIN bob\n"));
+            server.Should().HaveReceived("LOGIN bob", Times.Once());
+        }
+        finally
+        {
+            File.Delete(recordingPath);
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task Record_a_tls_server()
     {
         using var certificate = TestCertificate.CreateSelfSigned();

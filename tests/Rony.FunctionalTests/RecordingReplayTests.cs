@@ -3,6 +3,7 @@ using Rony.Listeners;
 using Rony.Models;
 using Rony.Net;
 using System;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -181,6 +182,82 @@ namespace Rony.FunctionalTests
 
             //Assert
             Assert.Equal("PONG", response.Buffer.GetString());
+        }
+
+        [Fact]
+        public async Task A_Converted_Recording_Should_Answer_Like_Replay()
+        {
+            //Arrange: record a conversation with a real server (greeting, a repeated request with two replies, a close)
+            var framing = MessageFraming.Delimiter("\n");
+            using var real = new MockServer(new TcpServer(0) { Framing = framing });
+            real.Mock.OnConnect().Receive("220 ready");
+            real.Mock.Send("NEXT").Receive("1").Then("2");
+            real.Mock.Send("QUIT").Receive("221 bye").AndDisconnect();
+            real.Start();
+            using var proxy = new RecordingProxy("127.0.0.1", real.Port) { Framing = framing };
+            proxy.Start();
+            using (var recorder = await RecordingTestClient.ConnectAsync(proxy.Port))
+            {
+                await recorder.ReadLineAsync();
+                await recorder.SendAsync("NEXT");
+                await recorder.ReadLineAsync();
+                await recorder.SendAsync("NEXT");
+                await recorder.ReadLineAsync();
+                await recorder.SendAsync("QUIT");
+                await recorder.ReadLineAsync();
+            }
+            await proxy.WaitForConnectionsClosedAsync();
+
+            //Act
+            using var configured = MockServer.FromJson(proxy.Recording.ToConfigurationJson(framing));
+            configured.Start();
+            using var replayed = new MockServer(new TcpServer(0) { Framing = framing });
+            replayed.Replay(proxy.Recording);
+            replayed.Start();
+
+            //Assert
+            foreach (var server in new[] { configured, replayed })
+            {
+                using var client = await RecordingTestClient.ConnectAsync(server.Port);
+                var lines = new System.Collections.Generic.List<string> { await client.ReadLineAsync() };
+                foreach (var request in new[] { "NEXT", "NEXT", "NEXT", "QUIT" })
+                {
+                    await client.SendAsync(request);
+                    lines.Add(await client.ReadLineAsync());
+                }
+                Assert.Equal(new[] { "220 ready", "1", "2", "2", "221 bye" }, lines);
+            }
+        }
+
+        [Theory]
+        [InlineData("delimiter")]
+        [InlineData("stxEtx")]
+        public async Task A_Converted_Recording_Should_Send_Several_Messages_As_Replay_Does(string kind)
+        {
+            //Arrange
+            var framing = kind == "delimiter" ? MessageFraming.Delimiter("\n") : MessageFraming.StxEtx;
+            var recording = Recording.Parse(
+                "{\"version\":1,\"connections\":[{\"messages\":[" +
+                "{\"from\":\"client\",\"text\":\"LIST\"},{\"from\":\"server\",\"text\":\"A\"},{\"from\":\"server\",\"text\":\"B\"},{\"from\":\"server\",\"text\":\"C\"}]}]}");
+            using var configured = MockServer.FromJson(recording.ToConfigurationJson(framing));
+            configured.Start();
+            using var replayed = new MockServer(new TcpServer(0) { Framing = framing });
+            replayed.Replay(recording);
+            replayed.Start();
+            var expected = new[] { "A", "B", "C" }.SelectMany(m => framing.Encode(m.GetBytes())).ToArray();
+
+            //Act and assert: the same bytes on the wire
+            foreach (var server in new[] { configured, replayed })
+            {
+                using var client = new TcpClient();
+                await client.ConnectAsync(IPAddress.Loopback, server.Port);
+                var stream = client.GetStream();
+                await stream.WriteAsync(framing.Encode("LIST".GetBytes()));
+                var received = new byte[expected.Length];
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await stream.ReadExactlyAsync(received, timeout.Token);
+                Assert.Equal(expected, received);
+            }
         }
     }
 }
