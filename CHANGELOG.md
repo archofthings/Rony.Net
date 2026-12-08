@@ -2,6 +2,14 @@
 
 Full documentation: [Rony.Net wiki](https://github.com/archofthings/Rony.Net/wiki).
 
+## 1.6.0 (unreleased)
+
+No breaking changes.
+
+### Added
+- Configuration files: a response with `"template": true` fills placeholders in its text `reply`: `{{now}}`, `{{now:FORMAT}}`,
+  `{{unixMs}}`, `{{counter}}`, `{{random:MIN:MAX}}`, `{{guid}}`, `{{request}}`, `{{requestHex}}` (`{{{{` is a literal `{{`).
+
 ## 1.5.0
 
 No breaking changes.

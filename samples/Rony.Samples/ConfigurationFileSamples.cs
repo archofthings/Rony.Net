@@ -254,6 +254,22 @@ public class ConfigurationFileSamples
     }
 
     [Fact]
+    public void A_reply_template_fills_in_counter_captures_and_random()
+    {
+        using var server = MockServer.FromJson("""
+            {
+              "version": 1,
+              "rules": [
+                { "match": "^ORDER (\\w+)$", "template": true, "reply": "ORDER $1 #{{counter}} id={{random:1000:9999}} at {{now:yyyy-MM-dd}}" }
+              ]
+            }
+            """);
+
+        Assert.StartsWith("ORDER A #1 id=", server.Mock.Match("ORDER A").GetString());
+        Assert.StartsWith("ORDER B #2 id=", server.Mock.Match("ORDER B").GetString());
+    }
+
+    [Fact]
     public void A_mistake_in_the_file_is_reported_with_its_location()
     {
         var exception = Assert.Throws<FormatException>(() => MockServer.FromJson("""

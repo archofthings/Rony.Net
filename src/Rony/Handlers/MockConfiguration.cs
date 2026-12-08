@@ -24,7 +24,7 @@ namespace Rony.Handlers
         private const SslProtocols Tls13 = (SslProtocols)12288;
         private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
 
-        private static readonly string[] ResponseFields = { "reply", "noReply", "disconnect", "reset", "afterMs", "goTo" };
+        private static readonly string[] ResponseFields = { "reply", "noReply", "disconnect", "reset", "afterMs", "goTo", "template" };
         private static readonly string[] MatcherFields = { "request", "match", "json" };
 
         private sealed class Body
@@ -49,6 +49,7 @@ namespace Rony.Handlers
             public bool Reset;
             public int? DelayMs;
             public string GoTo;
+            public ReplyTemplate Template;
         }
 
         private sealed class Rule
@@ -427,6 +428,18 @@ namespace Rony.Handlers
         {
             var response = new Response();
             if (value["reply"].Exists) response.Reply = ParseBody(value["reply"], Location(where, "reply"));
+            if (OptBool(value, "template", where) == true)
+            {
+                if (response.Reply?.Text == null) throw Error(Location(where, "template"), "needs a text \"reply\"");
+                try
+                {
+                    response.Template = ReplyTemplate.Parse(response.Reply.Text);
+                }
+                catch (FormatException exception)
+                {
+                    throw Error(Location(where, "reply"), exception.Message);
+                }
+            }
             response.NoReply = OptBool(value, "noReply", where) ?? false;
             response.Disconnect = OptBool(value, "disconnect", where) ?? false;
             response.Reset = OptBool(value, "reset", where) ?? false;
@@ -668,7 +681,15 @@ namespace Rony.Handlers
                 var first = builder == null;
                 if (response.Reply != null)
                 {
-                    if (pattern != null && response.Reply.Text != null)
+                    if (response.Template != null)
+                    {
+                        var reply = response.Template;
+                        // The request matched this pattern already (it is a Send(Regex) rule), so matching again gives its captures.
+                        Func<byte[], byte[]> render = request => Encoding.UTF8.GetBytes(
+                            reply.Render(pattern?.Match(Encoding.UTF8.GetString(request)), request));
+                        builder = first ? start.Receive(render) : builder.Then(render);
+                    }
+                    else if (pattern != null && response.Reply.Text != null)
                     {
                         // $1, ${name} and $0 are replaced by the capture groups of the request.
                         var template = response.Reply.Text;
