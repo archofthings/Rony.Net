@@ -35,14 +35,14 @@ Your test connects to port 4000, then asks the control endpoint (or reads the jo
 - **Real sockets.** Your client code runs unchanged: no interfaces to extract, no fake streams. Includes TLS with a built-in test certificate and mutual TLS, IPv6, dual-stack and Unix domain sockets. → [Servers](https://github.com/archofthings/Rony.Net/wiki/Servers), [SSL and TLS](https://github.com/archofthings/Rony.Net/wiki/SSL-and-TLS)
 - **Free ports and a clean lifecycle.** Port `0` means tests never fight over ports, even in parallel; start and stop synchronously or with `await using`. → [Ports and Lifecycle](https://github.com/archofthings/Rony.Net/wiki/Ports-and-Lifecycle)
 - **Any protocol.** Text or binary; persistent connections; delimited, length-prefixed, fixed-length, STX/ETX or custom messages. → [Connections and Framing](https://github.com/archofthings/Rony.Net/wiki/Connections-and-Framing)
-- **Flexible matching.** Exact requests, regular expressions with capture groups, JSON fields, predicates, a default response and a handler for unmatched requests. → [Request Matching](https://github.com/archofthings/Rony.Net/wiki/Request-Matching)
+- **Flexible matching.** Exact requests, regular expressions with capture groups, JSON fields, predicates, a default response, a handler for unmatched requests and pass-through to a real server. → [Request Matching](https://github.com/archofthings/Rony.Net/wiki/Request-Matching)
 - **Scripted responses.** Fixed, computed from the request, or a different one each time. → [Configuring Responses](https://github.com/archofthings/Rony.Net/wiki/Configuring-Responses), [Response Sequences](https://github.com/archofthings/Rony.Net/wiki/Response-Sequences)
 - **Server-initiated messages.** Greetings on connect, pushed messages and broadcasts; connection list and events. → [Connections and Push](https://github.com/archofthings/Rony.Net/wiki/Connections-and-Push)
 - **Stateful scenarios.** "`LIST` only works after `LOGIN`", for the whole server or per connection. → [Stateful Scenarios](https://github.com/archofthings/Rony.Net/wiki/Stateful-Scenarios)
 - **Failure testing.** Delays, chunked and throttled responses, dropped and reset connections, truncated or corrupted responses, refused connections, failing TLS handshakes, silence and flaky servers. → [Simulating Failures](https://github.com/archofthings/Rony.Net/wiki/Simulating-Failures)
 - **Assertions on your client.** Fluent `server.Should()` and `connection.Should()` assertions with `Times`, order, strict or fail-fast mode, connection checks, TLS details (protocol, server name, client certificate), and waiting for requests and connections without sleeps; a `RequestReceived` event, `ToJson()` for a journal and caps on the kept requests and connection records. → [Verifying Requests](https://github.com/archofthings/Rony.Net/wiki/Verifying-Requests), [Waiting for Requests](https://github.com/archofthings/Rony.Net/wiki/Waiting-for-Requests)
-- **Record and replay.** Record the conversation with a real server through a proxy, save it as an editable JSON file and replay it as a mock server. → [Record and Replay](https://github.com/archofthings/Rony.Net/wiki/Record-and-Replay)
-- **Configuration files.** Describe the server and its rules in a JSON file and load it with one call, with optional address and port overrides, validation without a socket and reloading the rules of a running server. → [Configuration Files](https://github.com/archofthings/Rony.Net/wiki/Configuration-Files)
+- **Record and replay.** Record the conversation with a real server through a proxy, save it as an editable JSON file, replay it as a mock server, or convert it to a configuration file. → [Record and Replay](https://github.com/archofthings/Rony.Net/wiki/Record-and-Replay)
+- **Configuration files.** Describe the server and its rules in a JSON file and load it with one call, with optional address and port overrides, validation without a socket, reply templates, reloading the rules of a running server and several servers (for example TCP and UDP) from one file. → [Configuration Files](https://github.com/archofthings/Rony.Net/wiki/Configuration-Files)
 - **Standalone server, for any language.** The `rony` command-line tool (also published as the Docker image `ghcr.io/archofthings/rony`) runs a configuration file, records a real server and replays the recording, with an optional journal of every received request, a control port to query the requests and the state, reloading on file changes (`--watch`), a Testcontainers module (`Rony.Net.Testcontainers`) to start it from a .NET test, and no .NET test code: a stand-in for a dependency during development, a mock for tests, teams and CI jobs in any language. → [Standalone Server](https://github.com/archofthings/Rony.Net/wiki/Standalone-Server)
 - **Easy debugging.** A log of every connection, request, matched rule, response and error. → [Logging and Diagnostics](https://github.com/archofthings/Rony.Net/wiki/Logging-and-Diagnostics)
 - **Works everywhere.** As a library: .NET Core 3.x and every later .NET, with xUnit v2 or v3, NUnit, MSTest or TUnit (with optional base classes), on Windows, Linux and macOS. As a standalone server: any language that can open a socket. → [Test Framework Integration](https://github.com/archofthings/Rony.Net/wiki/Test-Framework-Integration)
@@ -163,6 +163,7 @@ Details: [Simulating Failures](https://github.com/archofthings/Rony.Net/wiki/Sim
 ```csharp
 server.Mock.OnUnmatched().Receive(text => $"ERR unknown command '{text}'");   // answer, keep the connection
 server.Mock.FailOnUnmatched = true;                                           // fail Verify/WaitFor right away
+server.Mock.OnUnmatched().ForwardTo("127.0.0.1", realPort);                   // or pass them through to a real server
 ```
 Details: [Request Matching](https://github.com/archofthings/Rony.Net/wiki/Request-Matching#unmatched-requests)
 
@@ -183,6 +184,7 @@ await proxy.WaitForConnectionsClosedAsync();
 proxy.Recording.Save("login.rony.json");                  // editable JSON
 
 server.Replay(Recording.Load("login.rony.json"));         // later, in tests: rules from the recording
+File.WriteAllText("login.mock.json", Recording.Load("login.rony.json").ToConfigurationJson(framing));   // or: the same rules as a configuration file to edit (rony convert)
 ```
 Details: [Record and Replay](https://github.com/archofthings/Rony.Net/wiki/Record-and-Replay)
 
@@ -195,7 +197,10 @@ server.Start();
 using var other = MockServer.FromFile("mock.json", new ConfigurationOverrides { Port = 0 });   // another port than the file says
 MockServer.ValidateFile("mock.json");                  // check a file without opening a socket
 server.ReloadFile("mock.json");                        // new rules for the running server; connections and state are kept
+using var set = MockServerSet.FromFile("device.json"); // "servers": [ ... ]: several ports (TCP and UDP) with shared rules and state
 ```
+Replies can be templates (`"template": true`, then `{{now}}`, `{{counter}}`, `{{random:1:9}}`, `{{request}}` and more).
+
 Details: [Configuration Files](https://github.com/archofthings/Rony.Net/wiki/Configuration-Files)
 
 ## Standalone server
@@ -209,6 +214,7 @@ rony run mock.json --watch                           # reload the rules whenever
 rony validate mock.json                              # check a configuration file, for example in CI
 rony record --target api.test:5000 --out login.json  # record a real server through a proxy
 rony replay login.json                               # serve the recording
+rony convert login.json --out mock.json              # turn the recording into a configuration file to edit
 docker run --rm -p 127.0.0.1:4000:4000 -v "$PWD:/config" ghcr.io/archofthings/rony   # the same as a Docker image (linux/amd64 and arm64; also on Docker Hub as mojihub/rony)
 ```
 ```csharp

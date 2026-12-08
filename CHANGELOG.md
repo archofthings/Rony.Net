@@ -7,6 +7,18 @@ Full documentation: [Rony.Net wiki](https://github.com/archofthings/Rony.Net/wik
 No breaking changes.
 
 ### Added
+- `ForwardTo(host, port, tls, certificateValidation)` on a rule, `OnConnect()` or `OnUnmatched()` passes the request to a real
+  server and relays its bytes back to the client, so a mock answers some requests itself and passes the rest through. TCP, TLS and
+  Unix socket listeners; a configuration file does the same with `"forwardTo": { "host", "port", "tls" }`.
+- One configuration file can describe several servers: `"servers": [ ... ]` instead of `"server"`, all sharing the rules, the scenario state
+  and the request journal (for example the TCP and the UDP port of one device). `MockServerSet.FromFile` / `FromJson` create them,
+  `rony run` serves them all (one `Listening on` line each, log lines prefixed with transport and port). `--port` is not allowed with
+  several servers. `MockServer.FromFile` still takes a file with one server.
+- `Recording.ToConfigurationJson(framing)` turns a recording into a configuration file with the rules `MockServer.Replay` would add
+  (one rule per request, `replies` for several recorded replies, `disconnect`, `onConnect`), to edit by hand; recorded times are not
+  converted. `rony convert <recording.json> [--out <config.json>]` does the same from the command line.
+- Configuration files: a response with `"template": true` fills placeholders in its text `reply`: `{{now}}`, `{{now:FORMAT}}`,
+  `{{unixMs}}`, `{{counter}}`, `{{random:MIN:MAX}}`, `{{guid}}`, `{{request}}`, `{{requestHex}}` (`{{{{` is a literal `{{`).
 - New package `Rony.Net.TUnit` ([TUnit](https://tunit.dev) 1.x from 1.0.0, .NET 8 and later): a `MockServerTest` base class that gives every test its own
   started mock server with its log in the test output, and the `server.LogToTestContext()` extension.
 

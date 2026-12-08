@@ -1,5 +1,9 @@
+using Rony.Net;
+using Rony.Interfaces;
+using Rony.Listeners;
 using Rony.Models;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Xunit;
@@ -89,6 +93,69 @@ namespace Rony.Tests.Models
             {
                 File.Delete(path);
             }
+        }
+
+        private static Recording Converted() => Recording.Parse(@"{ ""version"": 1, ""connections"": [
+          { ""messages"": [
+            { ""from"": ""server"", ""text"": ""220 ready"" },
+            { ""from"": ""client"", ""text"": ""NEXT"" }, { ""from"": ""server"", ""text"": ""1"" },
+            { ""from"": ""client"", ""text"": ""BIN"" }, { ""from"": ""server"", ""base64"": ""AAEC/w=="" } ] },
+          { ""messages"": [
+            { ""from"": ""server"", ""text"": ""220 ready"" },
+            { ""from"": ""client"", ""text"": ""NEXT"" }, { ""from"": ""server"", ""text"": ""2"" },
+            { ""from"": ""client"", ""text"": ""QUIT"" }, { ""from"": ""server"", ""closed"": true } ] } ] }");
+
+        [Fact]
+        public void ToConfigurationJson_Should_Write_The_Rules_Replay_Would_Add()
+        {
+            var json = Converted().ToConfigurationJson();
+
+            Assert.Equal("{\n  \"version\": 1,\n  \"onConnect\": { \"reply\": \"220 ready\" },\n  \"rules\": [\n" +
+                "    { \"request\": \"NEXT\", \"replies\": [ { \"reply\": \"1\" }, { \"reply\": \"2\" } ] },\n" +
+                "    { \"request\": \"BIN\", \"reply\": { \"base64\": \"AAEC/w==\" } },\n" +
+                "    { \"request\": \"QUIT\", \"disconnect\": true }\n  ]\n}", json);
+            MockServer.ValidateJson(json);
+        }
+
+        [Theory]
+        [InlineData("delimiter", "\"server\": { \"framing\": { \"type\": \"delimiter\", \"delimiter\": \"\\n\" } }")]
+        [InlineData("prefix", "\"framing\": { \"type\": \"lengthPrefix\", \"prefixLength\": 2, \"bigEndian\": false, \"includesPrefix\": false }")]
+        [InlineData("stx", "\"framing\": { \"type\": \"stxEtx\" }")]
+        public void ToConfigurationJson_Should_Write_The_Framing(string kind, string expected)
+        {
+            var framing = kind == "delimiter" ? MessageFraming.Delimiter("\n") : kind == "prefix" ? MessageFraming.LengthPrefix(2, false) : MessageFraming.StxEtx;
+
+            var json = Converted().ToConfigurationJson(framing);
+
+            Assert.Contains(expected, json);
+            MockServer.ValidateJson(json);
+        }
+
+        [Fact]
+        public void ToConfigurationJson_Should_Reject_A_Framing_The_File_Cannot_Express()
+        {
+            Assert.Throws<ArgumentException>(() => Converted().ToConfigurationJson(new CustomFraming()));
+        }
+
+        [Fact]
+        public void ToConfigurationJson_Should_Reject_Several_Messages_For_One_Request_With_A_Length_Prefix()
+        {
+            var recording = Recording.Parse("{\"version\":1,\"connections\":[{\"messages\":[{\"from\":\"client\",\"text\":\"LIST\"},{\"from\":\"server\",\"text\":\"a\"},{\"from\":\"server\",\"text\":\"b\"}]}]}");
+
+            var exception = Assert.Throws<ArgumentException>(() => recording.ToConfigurationJson(MessageFraming.LengthPrefix(1)));
+            Assert.Contains("LIST", exception.Message);
+            Assert.Contains("\"reply\"", recording.ToConfigurationJson());
+        }
+
+        private sealed class CustomFraming : IMessageFraming
+        {
+            public IReadOnlyList<byte[]> Decode(ReadOnlySpan<byte> data, bool endOfBurst, out int consumed)
+            {
+                consumed = 0;
+                return Array.Empty<byte[]>();
+            }
+
+            public byte[] Encode(byte[] response) => response;
         }
     }
 }

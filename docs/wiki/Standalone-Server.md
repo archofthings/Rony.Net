@@ -63,6 +63,10 @@ Listening on tcp 127.0.0.1:58182
 10:25:47.112 [Rony 10:25:47.112] #1 sent "PONG"
 ```
 
+A file with `servers` (see [Several servers](Configuration-Files#several-servers)) starts all of them from one process: the tool prints one
+`Listening on` line per server and puts the transport and port of its server (`tcp:5000`, for a Unix socket `unix <path>`) after the time on every log line (`10:25:47.097 tcp:5000 [Rony ...] ...`). The servers share
+the rules, the state, the journal and the control endpoint. `--address` applies to all servers except `unix` ones (a file with only `unix` servers still rejects it); `--port` is a usage error (exit 2) because one port cannot fit several servers.
+
 ### Reloading the file
 With `--watch` the tool reads the file every half second (polling, so it also works for a file bind-mounted into a container and
 with editors that replace the file) and, when its text changed and has been the same for two checks (about a second after the save), calls `MockServer.ReloadFile`: the new rules apply at once, open
@@ -107,6 +111,16 @@ Serves a recording as a mock server, like `server.Replay(Recording.Load(...))`, 
 Options: `--port <N>`, `--address <ip>`, `--tls` (a generated self-signed certificate), `--journal <file>`, `--keep <N>`, `--control <N>` and `--control-address <ip>` (as for
 `run`), `--quiet` and the framing options.
 Use the same framing as when recording. An invalid recording exits with 2.
+
+## rony convert
+```console
+rony convert login.json --delimiter "\n" --out login.mock.json
+```
+Turns a recording into a [configuration file](Configuration-Files) with the rules `rony replay` would use, so you can edit it and
+run it with `rony run`; see [Record and Replay](Record-and-Replay#turn-a-recording-into-a-configuration-file). Without `--out` the file
+is printed to the standard output. Options: `--out <config.json>` (written atomically; an existing file is not overwritten (exit 2)
+without `--force`) and the framing options, which become `server.framing` (without one, the file has no `server` section).
+Recorded times are not converted. An invalid recording exits with 2.
 
 ## Journal
 `rony run` and `rony replay` write every received request to the `--journal` file as one line of JSON, so a test in any

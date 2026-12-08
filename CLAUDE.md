@@ -146,7 +146,8 @@ relevant tests.
   3. the push command: `git push -u origin <branch>` the first time, `git push` afterwards;
   4. the pull request: a title and a description I can paste into GitHub, in a `markdown` block. Follow
      `.claude/skills/release/templates/pr.md`, describe the whole branch against `main` (not only the last
-     commit), give the real test numbers, and end with the Claude Code line. When the branch already has a PR,
+     commit) and give the real test numbers. Never add a "Generated with Claude Code" line or any other attribution
+     to a PR description, release description, commit message or other text. When the branch already has a PR,
      give the updated description only if the new commits change what it should say; otherwise say it still fits.
 - **Branch names are meaningful:** `feature/<what it adds>` or `fix/<what it fixes>`, lower case with hyphens,
   for example `feature/chunked-responses` or `fix/udp-state-key`. No random text or numbers at the end, and no

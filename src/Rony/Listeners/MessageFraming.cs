@@ -62,6 +62,53 @@ namespace Rony.Listeners
         /// </summary>
         public static IMessageFraming StxEtx { get; } = new StartEndFraming(0x02, 0x03);
 
+        /// <summary>The framing as a <c>server.framing</c> object of a configuration file; null for a framing the format cannot express.</summary>
+        internal static string DescribeForConfiguration(IMessageFraming framing, Func<byte[], string> body)
+        {
+            switch (framing)
+            {
+                case NoFraming _:
+                    return "{ \"type\": \"none\" }";
+                case DelimiterFraming delimiter:
+                    return "{ \"type\": \"delimiter\", \"delimiter\": " + body(delimiter._delimiter) + " }";
+                case LengthPrefixFraming prefix:
+                    return "{ \"type\": \"lengthPrefix\", \"prefixLength\": " + prefix._prefixLength + ", \"bigEndian\": " + (prefix._bigEndian ? "true" : "false")
+                        + ", \"includesPrefix\": " + (prefix._includesPrefix ? "true" : "false") + " }";
+                case FixedLengthFraming fixedLength:
+                    return "{ \"type\": \"fixedLength\", \"length\": " + fixedLength._length + ", \"padding\": " + fixedLength._padding + " }";
+                case StartEndFraming startEnd when startEnd._start == 0x02 && startEnd._end == 0x03:
+                    return "{ \"type\": \"stxEtx\" }";
+                case StartEndFraming startEnd:
+                    return "{ \"type\": \"startEnd\", \"start\": " + startEnd._start + ", \"end\": " + startEnd._end + " }";
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>
+        /// How many bytes to cut from the front and the back of the concatenated frames of several messages to get one reply that this
+        /// framing turns into those frames; false when no single reply can (length prefix, fixed length).
+        /// </summary>
+        internal static bool TryGetJoinOverhead(IMessageFraming framing, out int leading, out int trailing)
+        {
+            leading = 0;
+            trailing = 0;
+            switch (framing)
+            {
+                case NoFraming _:
+                    return true;
+                case DelimiterFraming delimiter:
+                    trailing = delimiter._delimiter.Length;
+                    return true;
+                case StartEndFraming _:
+                    leading = 1;
+                    trailing = 1;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         private sealed class NoFraming : IMessageFraming
         {
             public IReadOnlyList<byte[]> Decode(ReadOnlySpan<byte> data, bool endOfBurst, out int consumed)
@@ -81,7 +128,7 @@ namespace Rony.Listeners
 
         private sealed class DelimiterFraming : IMessageFraming
         {
-            private readonly byte[] _delimiter;
+            internal readonly byte[] _delimiter;
 
             public DelimiterFraming(byte[] delimiter)
             {
@@ -116,9 +163,9 @@ namespace Rony.Listeners
 
         private sealed class LengthPrefixFraming : IMessageFraming
         {
-            private readonly int _prefixLength;
-            private readonly bool _bigEndian;
-            private readonly bool _includesPrefix;
+            internal readonly int _prefixLength;
+            internal readonly bool _bigEndian;
+            internal readonly bool _includesPrefix;
 
             public LengthPrefixFraming(int prefixLength, bool bigEndian, bool includesPrefix)
             {
@@ -201,8 +248,8 @@ namespace Rony.Listeners
 
         private sealed class FixedLengthFraming : IMessageFraming
         {
-            private readonly int _length;
-            private readonly byte _padding;
+            internal readonly int _length;
+            internal readonly byte _padding;
 
             public FixedLengthFraming(int length, byte padding)
             {
@@ -240,8 +287,8 @@ namespace Rony.Listeners
 
         private sealed class StartEndFraming : IMessageFraming
         {
-            private readonly byte _start;
-            private readonly byte _end;
+            internal readonly byte _start;
+            internal readonly byte _end;
 
             public StartEndFraming(byte start, byte end)
             {

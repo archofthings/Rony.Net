@@ -20,6 +20,7 @@ namespace Rony.Cli
             "  record --target <host:port> --out <file.json> [options]\n" +
             "                                         Record the traffic to a real server through a proxy\n" +
             "  replay <recording.json> [options]      Replay a recording as a mock server\n" +
+            "  convert <recording.json> [options]     Turn a recording into a configuration file\n" +
             "\n" +
             "Run 'rony <command> --help' for the options of a command, 'rony --version' for the version.\n" +
             "Exit codes: 0 success, 1 runtime failure, 2 usage error or invalid file.";
@@ -62,6 +63,14 @@ namespace Rony.Cli
                 "  --target-tls           The proxy connects to the target with TLS, validating its certificate\n" +
                 "  --target-insecure      With --target-tls: accept any certificate of the target\n" +
                 "  --quiet                Do not print the log lines\n" +
+                FramingHelp,
+            ["convert"] =
+                "Usage: rony convert <recording.json> [options]\n" +
+                "\n" +
+                "Writes the rules a replay would use as a configuration file (see the Configuration Files wiki page), to edit by hand and run with 'rony run'.\n" +
+                "Recorded times are not converted. Without --out the file is printed to the standard output.\n" +
+                "  --out <config.json>    Where to write the configuration (default: standard output)\n" +
+                "  --force                Overwrite --out if it exists\n" +
                 FramingHelp,
             ["replay"] =
                 "Usage: rony replay <recording.json> [options]\n" +
@@ -113,6 +122,7 @@ namespace Rony.Cli
                     case "run": return await Commands.RunAsync(rest, sink, stop).ConfigureAwait(false);
                     case "validate": return Commands.Validate(rest, sink);
                     case "record": return await Commands.RecordAsync(rest, sink, stop).ConfigureAwait(false);
+                    case "convert": return Commands.Convert(rest, sink);
                     default: return await Commands.ReplayAsync(rest, sink, stop).ConfigureAwait(false);
                 }
             }
