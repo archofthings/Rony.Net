@@ -25,7 +25,7 @@ jobs:
       - name: Add up the downloads
         run: |
           set -euo pipefail
-          packages="Rony.Net Rony.Net.Xunit Rony.Net.Xunit.v3 Rony.Net.NUnit Rony.Net.MSTest Rony.Net.Cli Rony.Net.Testcontainers"
+          packages="Rony.Net Rony.Net.Xunit Rony.Net.Xunit.v3 Rony.Net.NUnit Rony.Net.MSTest Rony.Net.TUnit Rony.Net.Cli Rony.Net.Testcontainers"
 
           # nuget.org has several search regions and they are not updated at the same moment: take the highest count.
           services=$(curl -fsS --retry 3 https://api.nuget.org/v3/index.json \

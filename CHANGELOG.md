@@ -2,6 +2,14 @@
 
 Full documentation: [Rony.Net wiki](https://github.com/archofthings/Rony.Net/wiki).
 
+## 1.6.0 (unreleased)
+
+No breaking changes.
+
+### Added
+- New package `Rony.Net.TUnit` ([TUnit](https://tunit.dev) 1.x from 1.0.0, .NET 8 and later): a `MockServerTest` base class that gives every test its own
+  started mock server with its log in the test output, and the `server.LogToTestContext()` extension.
+
 ## 1.5.0
 
 No breaking changes.

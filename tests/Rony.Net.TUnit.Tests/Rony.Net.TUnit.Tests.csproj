@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- The lowest supported TUnit; ci.yml also runs the tests with -p:TUnitVersion=<latest> -->
+    <TUnitVersion Condition="'$(TUnitVersion)' == ''">1.0.0</TUnitVersion>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The full TUnit package (runner and assertions); Rony.Net.TUnit itself needs only TUnit.Core 1.0.0 -->
+    <PackageReference Include="TUnit" Version="$(TUnitVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Rony.Net.TUnit\Rony.Net.TUnit.csproj" />
+  </ItemGroup>
+
+  <!-- Turns off only the "VSTest target not supported on .NET 10 SDK" error of Microsoft.Testing.Platform, so the root
+       "dotnet test" (VSTest mode, for the other test projects) still runs these tests through MTP's VSTest override.
+       It depends on MTP's internal target _MTPBeforeVSTest; ci.yml runs the tests with "dotnet run" too, so a silent skip fails CI. -->
+  <Target Name="SkipTUnitInVSTest" BeforeTargets="_MTPBeforeVSTest">
+    <PropertyGroup>
+      <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
+    </PropertyGroup>
+  </Target>
+
+</Project>

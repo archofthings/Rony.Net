@@ -36,6 +36,17 @@ jobs:
       - name: Test
         run: dotnet test --no-build --configuration Release --verbosity normal
 
+      # Root "dotnet test" runs the TUnit tests through an MTP override that could be skipped silently; this step fails unless they ran
+      - name: Test (TUnit, minimum version)
+        run: dotnet run --project tests/Rony.Net.TUnit.Tests --no-build --configuration Release
+
+      - name: Test (TUnit, latest 1.x)
+        run: |
+          latest=$(curl -s https://api.nuget.org/v3-flatcontainer/tunit/index.json | jq -r '[.versions[] | select(test("^1\\.[0-9]+\\.[0-9]+$"))] | last')
+          if [ -z "$latest" ] || [ "$latest" = null ]; then echo "Could not look up the latest TUnit version on nuget.org" >&2; exit 1; fi
+          dotnet run --project tests/Rony.Net.TUnit.Tests --configuration Release -p:TUnitVersion=$latest
+        shell: bash
+
       - name: Pack
         if: matrix.os == 'ubuntu-latest'
         run: dotnet pack --no-build --configuration Release --output artifacts

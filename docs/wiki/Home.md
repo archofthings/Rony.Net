@@ -39,8 +39,8 @@ Your test connects to port 4000, then asks the control endpoint (or reads the jo
 dotnet add package Rony.Net
 ```
 Works with .NET Core 3.x, .NET 5 and every later version (the package targets `netstandard2.1` and `net8.0`).
-It works with any test framework: xUnit, NUnit, MSTest or none at all. Optional packages
-(`Rony.Net.Xunit`, `Rony.Net.Xunit.v3`, `Rony.Net.NUnit`, `Rony.Net.MSTest`) remove the setup code; see [Test Framework Integration](Test-Framework-Integration).
+It works with any test framework: xUnit, NUnit, MSTest, TUnit or none at all. Optional packages
+(`Rony.Net.Xunit`, `Rony.Net.Xunit.v3`, `Rony.Net.NUnit`, `Rony.Net.MSTest`, `Rony.Net.TUnit`) remove the setup code; see [Test Framework Integration](Test-Framework-Integration).
 To run a mock server without writing code, install the `rony` tool (`Rony.Net.Cli`) or use its Docker image `ghcr.io/archofthings/rony`: see [Standalone Server](Standalone-Server).
 To start the tool in a Docker container from a test, use `Rony.Net.Testcontainers`: see [Testcontainers](Standalone-Server#from-a-net-test-with-testcontainers).
 
@@ -71,7 +71,7 @@ To start the tool in a Docker container from a test, use `Rony.Net.Testcontainer
 | [Verifying Requests](Verifying-Requests) | `server.Should()` assertions, `Times`, order, strict mode, inspecting requests |
 | [Waiting for Requests](Waiting-for-Requests) | `WaitForRequestAsync` instead of `Thread.Sleep` |
 | [Logging and Diagnostics](Logging-and-Diagnostics) | See what the server received and did, and why |
-| [Test Framework Integration](Test-Framework-Integration) | Base classes for xUnit, NUnit and MSTest |
+| [Test Framework Integration](Test-Framework-Integration) | Base classes for xUnit, NUnit, MSTest and TUnit |
 
 | More | |
 |---|---|

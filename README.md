@@ -45,7 +45,7 @@ Your test connects to port 4000, then asks the control endpoint (or reads the jo
 - **Configuration files.** Describe the server and its rules in a JSON file and load it with one call, with optional address and port overrides, validation without a socket and reloading the rules of a running server. → [Configuration Files](https://github.com/archofthings/Rony.Net/wiki/Configuration-Files)
 - **Standalone server, for any language.** The `rony` command-line tool (also published as the Docker image `ghcr.io/archofthings/rony`) runs a configuration file, records a real server and replays the recording, with an optional journal of every received request, a control port to query the requests and the state, reloading on file changes (`--watch`), a Testcontainers module (`Rony.Net.Testcontainers`) to start it from a .NET test, and no .NET test code: a stand-in for a dependency during development, a mock for tests, teams and CI jobs in any language. → [Standalone Server](https://github.com/archofthings/Rony.Net/wiki/Standalone-Server)
 - **Easy debugging.** A log of every connection, request, matched rule, response and error. → [Logging and Diagnostics](https://github.com/archofthings/Rony.Net/wiki/Logging-and-Diagnostics)
-- **Works everywhere.** As a library: .NET Core 3.x and every later .NET, with xUnit v2 or v3, NUnit or MSTest (with optional base classes), on Windows, Linux and macOS. As a standalone server: any language that can open a socket. → [Test Framework Integration](https://github.com/archofthings/Rony.Net/wiki/Test-Framework-Integration)
+- **Works everywhere.** As a library: .NET Core 3.x and every later .NET, with xUnit v2 or v3, NUnit, MSTest or TUnit (with optional base classes), on Windows, Linux and macOS. As a standalone server: any language that can open a socket. → [Test Framework Integration](https://github.com/archofthings/Rony.Net/wiki/Test-Framework-Integration)
 
 ## Install
 ```console
@@ -53,7 +53,7 @@ dotnet add package Rony.Net
 ```
 Or in the Package Manager Console: `Install-Package Rony.Net`.
 
-Optional, for less setup code: `Rony.Net.Xunit` (xUnit v2), `Rony.Net.Xunit.v3` (xUnit v3), `Rony.Net.NUnit` or `Rony.Net.MSTest`
+Optional, for less setup code: `Rony.Net.Xunit` (xUnit v2), `Rony.Net.Xunit.v3` (xUnit v3), `Rony.Net.NUnit`, `Rony.Net.MSTest` or `Rony.Net.TUnit`
 ([Test Framework Integration](https://github.com/archofthings/Rony.Net/wiki/Test-Framework-Integration)).
 To run a mock server without code: the `Rony.Net.Cli` tool ([Standalone Server](https://github.com/archofthings/Rony.Net/wiki/Standalone-Server)).
 To start that tool in a Docker container from a .NET test: `Rony.Net.Testcontainers` ([Testcontainers module](https://github.com/archofthings/Rony.Net/wiki/Standalone-Server#from-a-net-test-with-testcontainers)).
@@ -268,7 +268,7 @@ Details: [Logging and Diagnostics](https://github.com/archofthings/Rony.Net/wiki
 
 ## Test framework packages
 ```csharp
-public class PingTests : MockServerTest          // Rony.Net.Xunit or Rony.Net.Xunit.v3; also Rony.Net.NUnit and Rony.Net.MSTest
+public class PingTests : MockServerTest          // Rony.Net.Xunit or Rony.Net.Xunit.v3; also Rony.Net.NUnit, Rony.Net.MSTest and Rony.Net.TUnit
 {
     public PingTests(ITestOutputHelper output) : base(output) { }
 
