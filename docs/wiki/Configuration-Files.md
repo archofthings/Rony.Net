@@ -53,6 +53,7 @@ Plain JSON: no comments and no trailing commas. Remember to escape backslashes a
 |---|---|
 | `version` | Required, must be `1`. |
 | `server` | Optional object: the listener, see [Server](#server). Without it: TCP on `127.0.0.1`, port `0`, no framing. |
+| `servers` | Optional array of server objects instead of `server`, see [Several servers](#several-servers). |
 | `stateScope` | `"server"` (default) or `"connection"`: whether the [scenario state](Stateful-Scenarios) is shared or kept per connection. |
 | `failOnUnmatched` | `true` sets `Mock.FailOnUnmatched` (see [unmatched requests](Request-Matching#unmatched-requests)). Default `false`. |
 | `onConnect` | A [response](#responses) sent as soon as a client connects (TCP, TLS and Unix; not with UDP). Like `Mock.OnConnect()`. |
@@ -107,6 +108,34 @@ The generated certificate is not reachable from the returned server, so a test c
 you use a PFX file you created and trust yourself. The certificate (generated or loaded) is disposed with the server.
 A missing file (the message names the resolved path) and a file that cannot be loaded are errors.
 
+## Several servers
+`"servers"` takes a non-empty array of the same objects as `server` (errors name the entry: `servers[1].port: ...`), for a device that
+listens on a TCP and a UDP port. It replaces `server`; using both is an error. Everything else in the file (`rules`, `onConnect`,
+`onUnmatched`, `stateScope`, `failOnUnmatched`) applies to every server (UDP servers ignore `onConnect`, as there is no connection; it is an error only when every server is UDP): one set of rules, one scenario state and one journal of
+received requests. There are no rules per server.
+```json
+{
+  "version": 1,
+  "servers": [
+    { "transport": "tcp", "port": 5000, "framing": { "type": "delimiter", "delimiter": "\n" } },
+    { "transport": "udp", "port": 5001 }
+  ],
+  "rules": [ { "request": "PING", "reply": "PONG" } ]
+}
+```
+`MockServerSet` creates and runs them (it also accepts a file with one `server`); `MockServer.FromFile` throws a `FormatException` for a
+file with more than one entry. `Start()` starts all servers (when one fails, the others are stopped again), `Stop()` and `Dispose()`
+stop all.
+```csharp
+using var set = MockServerSet.FromFile("device.json");
+set.Start();
+// set.Servers[0] is the TCP server, set.Servers[1] the UDP server; set.Mock is the one shared handler
+set.Servers[0].Should().HaveReceived("PING");   // the requests of all servers
+```
+`ConfigurationOverrides.Address` applies to every server except `unix` entries when the set has other servers (a set of only `unix` servers rejects it as before); a `Port` override is an `ArgumentException` with more than one server.
+`set.ReloadFile(path)` replaces the shared rules; `MockServer.ValidateFile` accepts `servers`. The journal does not say which server received a request. UDP per-connection state is keyed by the client address, so one client address shares its state across two UDP servers. Each server keeps its own connections and
+log; connection numbers are unique across the set.
+
 ## Rules
 A rule has **exactly one matcher**, optionally a `state`, and a [response](#responses) or a [sequence](#sequences).
 
@@ -154,12 +183,19 @@ A response is a set of these properties, used inline in a rule, in `onConnect` a
 | `disconnect` | `true` closes the connection after the reply, or right away without a `reply` | `AndDisconnect()` / `Disconnect()` |
 | `reset` | `true` aborts the connection with a TCP reset, after the reply if there is one | `AndResetConnection()` / `ResetConnection()` |
 | `noReply` | `true` accepts the request and stays silent | `NoReply()` |
+| `forwardTo` | an object `{ "host": "...", "port": 1-65535, "tls": false }` that passes the request to a real server and relays its answer (`tls` is optional; default certificate validation) | `ForwardTo(...)` |
 | `afterMs` | wait this many milliseconds (whole number, zero or more) before the response | `After(...)` |
 | `goTo` | move the [scenario](Stateful-Scenarios) to this state once the response is used | `GoTo(...)` |
 | `template` | `true` makes a text `reply` a [template](#templates) | `Receive(func)` |
 
-A response needs one of `reply`, `disconnect`, `reset` or `noReply`. `reply` and `noReply` exclude each other, as do
-`disconnect` and `reset`, and `noReply` cannot be combined with `disconnect` or `reset`.
+A response needs one of `reply`, `disconnect`, `reset`, `noReply` or `forwardTo`. `reply` and `noReply` exclude each other, as do
+`disconnect` and `reset`, and `noReply` cannot be combined with `disconnect` or `reset`. `forwardTo` excludes all four; `afterMs`
+and `goTo` combine with it.
+
+```json
+{ "version": 1, "rules": [ { "request": "PING", "reply": "PONG" } ],
+  "onUnmatched": { "forwardTo": { "host": "127.0.0.1", "port": 5432 } } }
+```
 
 ### Templates
 With `"template": true` a text `reply` can contain values the file cannot compute otherwise. Without it (or with `false`) `{{` is
@@ -281,7 +317,7 @@ Other examples:
 | `version: 2 is not supported; only version 1 is supported` | another value (here 2) |
 | `rules[2]: "reply" and "replies" cannot both be set` | inline response and a sequence |
 | `rules[0]: needs one of "request", "match" or "json"` | no matcher (two matchers: `"request" and "match" cannot both be set`) |
-| `rules[0]: needs a response: "reply", "noReply", "disconnect" or "reset"` | a rule without a response |
+| `rules[0]: needs a response: "reply", "noReply", "disconnect", "reset" or "forwardTo"` | a rule without a response |
 | `rules[3].match: is not a valid regular expression: ...` | the regular expression error text follows |
 | `rules[1].request.base64: is not valid base64` | |
 | `rules[1]: A response is already configured for request ...` | the same request twice |

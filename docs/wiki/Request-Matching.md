@@ -138,6 +138,31 @@ Assert.Equal("PONG", await client.SendAndReceiveAsync("PING"));   // still conne
 Assert.Single(server.Mock.UnmatchedRequests);                     // still reported
 ```
 
+### Pass-through to a real server
+`ForwardTo(host, port)` sends the request to a real server and relays whatever that server sends back to the client, so the
+mock answers some requests itself and passes the rest through:
+
+```csharp
+server.Mock.Send("PING").Receive("PONG");                         // answered by the mock
+server.Mock.OnUnmatched().ForwardTo("127.0.0.1", realServer.Port); // everything else goes to the real server
+
+Assert.Equal("PONG", await client.SendAndReceiveAsync("PING"));
+Assert.Equal("real list", await client.SendAndReceiveAsync("LIST"));
+server.Should().HaveReceived("LIST");   // still recorded as unmatched
+Assert.Single(server.Mock.UnmatchedRequests);
+```
+
+- Each client connection gets one connection to the real server, opened by its first forwarded request and kept for the later
+  ones; it ends with the client connection. When the real server closes the connection or fails, the client connection is closed.
+- It also works on a normal rule (`Send("LIST").ForwardTo(...)`, recorded as matched) and on `OnConnect()`, which connects at
+  once and relays the real server's greeting. `After(...)` delays the forwarding and `GoTo(...)` changes the state.
+- For a real server with TLS use `ForwardTo(host, port, tls: true)`; `host` is the name checked in its certificate. A test
+  certificate needs `certificateValidation: (sender, certificate, chain, errors) => true` (or your own check).
+- Bytes relayed from the real server are not recorded. `Mock.Reset()` does not touch connections that already exist.
+- Limits: not for UDP or a custom listener without `IFaultInjectionListener` (logged, no reply); a custom framing whose `Encode`
+  is not the inverse of `Decode` changes the forwarded bytes; the mock does not wait for the real server's answer, so with
+  several requests in flight its own replies can overtake relayed ones. See [Known Issues](Known-Issues).
+
 ## Inspecting the configuration
 `server.Mock.Configs` lists the exact-request configurations, keyed by request bytes. Patterns, predicates and rules
 for a [state](Stateful-Scenarios) aren't included. Each `Config` has a `CallCount`:

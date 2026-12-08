@@ -724,6 +724,41 @@ namespace Rony.Cli.Tests
             if (!tooLong) Assert.Equal("not a socket", File.ReadAllText(socketPath));
         }
 
+        private const string TwoServersConfig = @"{
+  ""version"": 1,
+  ""servers"": [
+    { ""transport"": ""tcp"", ""port"": 0, ""framing"": { ""type"": ""delimiter"", ""delimiter"": ""\n"" } },
+    { ""transport"": ""udp"", ""port"": 0 }
+  ],
+  ""rules"": [ { ""request"": ""PING"", ""reply"": ""PONG"" } ]
+}";
+
+        [Fact]
+        public async Task Run_Should_Serve_Every_Server_Of_The_File_And_Reject_A_Port_Override()
+        {
+            using var directory = new TempDirectory();
+            using var stop = new CancellationTokenSource();
+            var file = directory.Write("two.json", TwoServersConfig);
+            var output = new LineWriter();
+            var run = CliApp.RunAsync(new[] { "run", file, "--quiet" }, output, new LineWriter(), stop.Token);
+            var tcp = await output.WaitForLineAsync(l => l.StartsWith("Listening on tcp 127.0.0.1:")).WaitAsync(Limit);
+            var udp = await output.WaitForLineAsync(l => l.StartsWith("Listening on udp 127.0.0.1:")).WaitAsync(Limit);
+
+            Assert.Equal("PONG", await ExchangeAsync(PortOf(tcp), "PING"));
+            using (var client = new UdpClient())
+            {
+                await client.SendAsync(Encoding.UTF8.GetBytes("PING"), 4, "127.0.0.1", PortOf(udp));
+                Assert.Equal("PONG", Encoding.UTF8.GetString((await client.ReceiveAsync().WaitAsync(Limit)).Buffer));
+            }
+
+            stop.Cancel();
+            Assert.Equal(0, await run.WaitAsync(Limit));
+
+            var error = new LineWriter();
+            Assert.Equal(2, await CliApp.RunAsync(new[] { "run", file, "--port", "0" }, new LineWriter(), error, CancellationToken.None).WaitAsync(Limit));
+            Assert.Contains("--port", error.Text);
+        }
+
         [Fact]
         public async Task Run_Should_Serve_The_Udp_Scenario_Of_The_Wiki()
         {
@@ -760,6 +795,28 @@ namespace Rony.Cli.Tests
             Assert.Contains($"No connections were recorded; {recordingFile} was not written.", output.Text);
             if (existing) Assert.Equal("earlier", File.ReadAllText(recordingFile));
             else Assert.False(File.Exists(recordingFile));
+        }
+
+        [Fact]
+        public async Task Convert_Should_Write_A_Configuration_To_A_File_Or_To_The_Output()
+        {
+            using var directory = new TempDirectory();
+            var recording = directory.Write("login.json", "{\"version\":1,\"connections\":[{\"messages\":[{\"from\":\"client\",\"text\":\"PING\"},{\"from\":\"server\",\"text\":\"PONG\"}]}]}");
+            var file = Path.Combine(directory.Path, "mock.json");
+
+            var toOutput = new LineWriter();
+            Assert.Equal(0, await CliApp.RunAsync(new[] { "convert", recording, "--delimiter=\\n" }, toOutput, new LineWriter(), CancellationToken.None));
+            Assert.Equal(0, await CliApp.RunAsync(new[] { "convert", recording, "--out", file }, new LineWriter(), new LineWriter(), CancellationToken.None));
+
+            Assert.Contains("\"framing\": { \"type\": \"delimiter\", \"delimiter\": \"\\n\" }", toOutput.Text);
+            Assert.Contains("{ \"request\": \"PING\", \"reply\": \"PONG\" }", File.ReadAllText(file));
+            Rony.Net.MockServer.ValidateFile(file);
+            Assert.Empty(Directory.GetFiles(directory.Path, "*.tmp"));
+
+            // an existing --out is not overwritten without --force
+            var error = new LineWriter();
+            Assert.Equal(2, await CliApp.RunAsync(new[] { "convert", recording, "--out", file }, new LineWriter(), error, CancellationToken.None));
+            Assert.Contains("--force", error.Text);
         }
 
         [Fact]
@@ -836,6 +893,8 @@ namespace Rony.Cli.Tests
         [InlineData("record", "--target", "::1", "--out", "x.json")]
         [InlineData("record", "--target", "[::1]", "--out", "x.json")]
         [InlineData("record", "--target", "[::1", "--out", "x.json")]
+        [InlineData("convert")]
+        [InlineData("convert", "a.json", "--delimiter", "x", "--stx-etx")]
         [InlineData("record", "--target", "h:1", "--out", "x.json", "--target-insecure")]
         public async Task Usage_Errors_Should_Exit_With_2_And_Print_The_Usage(params string[] args)
         {

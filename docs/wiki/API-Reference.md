@@ -36,6 +36,18 @@ The mock server. Wraps a listener and answers requests with the responses config
 | `IListener Listener` | The listener the server was created with, for example `((UnixSocketServer)server.Listener).Path` |
 | `void Replay(Recording recording)` | Adds rules that answer like the recorded server; see [Record and Replay](Record-and-Replay). Throws `ArgumentException` for requests that already have a rule |
 
+**MockServerSet** (namespace `Rony.Net`): several servers from one [configuration](Configuration-Files#several-servers), sharing one `Mock`. `IDisposable`, `IAsyncDisposable`.
+
+| Member | Description |
+|---|---|
+| `static MockServerSet FromJson(string json, string baseDirectory = null, ConfigurationOverrides overrides = null)` | The servers of a configuration (one for a file with `server`); not started. `overrides.Port` with more than one server throws `ArgumentException` |
+| `static MockServerSet FromFile(string path, ConfigurationOverrides overrides = null)` | Same, reading the JSON from a file |
+| `IReadOnlyList<MockServer> Servers` | The servers, in file order |
+| `RequestHandler Mock` | The handler shared by all servers |
+| `void ReloadJson(string json, string baseDirectory = null)` / `void ReloadFile(string path)` | Replace the shared rules like `MockServer.ReloadJson` |
+| `void Start()` / `void Stop()` / `Task StopAsync()` | Start all (on a failure the others are stopped and the exception is thrown) or stop all |
+| `void Dispose()` / `ValueTask DisposeAsync()` | Stop and dispose all servers |
+
 **Connections** (TCP; on other listeners `Connections` is empty and the methods throw `NotSupportedException`). See [Connections and Push](Connections-and-Push).
 
 | Member | Description |
@@ -80,6 +92,7 @@ Available as `server.Mock`.
 | `Disconnect()` | Closes the TCP connection without replying |
 | `ResetConnection()` | Aborts the TCP connection with a reset (RST) without replying |
 | `NoReply()` | Never replies |
+| `ForwardTo(string host, int port, bool tls = false, RemoteCertificateValidationCallback certificateValidation = null)` | Forwards the request to a real server and relays its bytes back to the client (TCP, TLS, Unix socket). See [Pass-through](Request-Matching#pass-through-to-a-real-server) |
 
 **Matching and state**
 
@@ -251,7 +264,7 @@ A TCP/TLS relay that records the traffic between a client and a real server (no 
 | `void Start()`, `void Stop()`, `Task StopAsync()`, `Dispose()`, `DisposeAsync()` | Lifecycle; stopping closes every relayed connection and waits for it to end |
 | `Task WaitForConnectionsClosedAsync(TimeSpan? timeout = null, CancellationToken = default)` | Completes once a connection was relayed and all have ended; `TimeoutException` after 5 s by default |
 
-`Recording`: `new Recording()`, `IReadOnlyList<RecordedConnection> Connections`, `ToJson()`, `Parse(string)` (throws `FormatException`),
+`Recording`: `new Recording()`, `IReadOnlyList<RecordedConnection> Connections`, `ToJson()`, `string ToConfigurationJson(IMessageFraming framing = null)` (a [configuration file](Record-and-Replay#turn-a-recording-into-a-configuration-file) with the rules `Replay` adds; `ArgumentException` for a framing the file cannot express), `Parse(string)` (throws `FormatException`),
 `Save(string path)`, `Load(string path)`. `RecordedConnection`: `Id`, `IReadOnlyList<RecordedMessage> Messages`.
 `RecordedMessage`: `RecordedSource Source` (`Client` or `Server`), `Body`, `BodyString`, `Offset`, `IsClose`.
 
@@ -281,7 +294,7 @@ also receives IPv4 datagrams; `ArgumentException` for an IPv4 address), `(int po
 See [Test Framework Integration](Test-Framework-Integration).
 
 ## Command-line tool
-`Rony.Net.Cli` (`dotnet tool install --global Rony.Net.Cli`) is the `rony` tool with the commands `run`, `validate`, `record` and `replay`. It has no public .NET API;
+`Rony.Net.Cli` (`dotnet tool install --global Rony.Net.Cli`) is the `rony` tool with the commands `run`, `validate`, `record`, `replay` and `convert`. It has no public .NET API;
 see [Standalone Server](Standalone-Server).
 
 ## Testcontainers module
@@ -307,7 +320,7 @@ UTF-8 extension methods: `string.GetBytes()` and `byte[].GetString()`.
 |---|---|
 | `MockVerificationException` | `Verify...(...)`, `VerifyInOrder(...)`, `VerifyAllRequestsMatched()`, `VerifyConnections(...)`, `Should()` assertions; waits with `FailOnUnmatched` |
 | `TimeoutException` | `WaitForRequestAsync(...)`, `WaitForRequestsAsync(...)`, `WaitForConnection(s)Async(...)`, `WaitForCloseAsync(...)`, `RecordingProxy.WaitForConnectionsClosedAsync(...)` |
-| `ArgumentException` | Configuring the same exact request twice in the same state, or `OnConnect()`/`OnUnmatched()` twice; an empty delimiter; `MockServer.Replay(...)` when a recorded request or greeting is already configured; `ConfigurationOverrides` for a `unix` configuration or an IPv4 address with `server.dualMode`; `RonyBuilder.Build()` without a configuration |
+| `ArgumentException` | Configuring the same exact request twice in the same state, or `OnConnect()`/`OnUnmatched()` twice; an empty delimiter; `Recording.ToConfigurationJson(...)` with a framing the file cannot express; `MockServer.Replay(...)` when a recorded request or greeting is already configured; `ConfigurationOverrides` for a `unix` configuration or an IPv4 address with `server.dualMode`; `RonyBuilder.Build()` without a configuration |
 | `InvalidOperationException` | `Receive(...)` without `Send(...)`; `ReceiveMatch(...)` / `ThenMatch(...)` on a rule that was not started with `Send(Regex)`; a response too long for its length prefix; pushing to a closed connection; an error reply of the control endpoint (`RonyContainer`) |
 | `NotSupportedException` | Connection members on a listener without connections, such as `UdpServer` |
 | `FormatException` | `Recording.Parse(...)` / `Recording.Load(...)` with an invalid recording; `JsonData.Parse(...)` with invalid JSON; `MockServer.FromJson/FromFile`, `ValidateJson/ValidateFile` and `ReloadJson/ReloadFile` with an invalid configuration |
