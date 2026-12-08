@@ -1,4 +1,5 @@
 using System;
+using System.Net.Security;
 using System.Text.RegularExpressions;
 
 namespace Rony.Models
@@ -100,6 +101,16 @@ namespace Rony.Models
         public static ResponseStep NoReply() => new ResponseStep(null, false);
 
         public static ResponseStep CloseConnection() => new ResponseStep(null, true);
+
+        /// <summary>Forwards the request to a real server (see <c>RequestHandler.ForwardTo</c>); sends no reply of its own.</summary>
+        public static ResponseStep Forward(string host, int port, bool tls, RemoteCertificateValidationCallback validation) =>
+            new ResponseStep(null, false) { ForwardHost = host, ForwardPort = port, ForwardTls = tls, ForwardValidation = validation };
+
+        /// <summary>The real server this step forwards to; null for other steps.</summary>
+        public string ForwardHost { get; private set; }
+        public int ForwardPort { get; private set; }
+        public bool ForwardTls { get; private set; }
+        public RemoteCertificateValidationCallback ForwardValidation { get; private set; }
 
         public static ResponseStep ResetConnection() => new ResponseStep(null, false) { Reset = true };
 

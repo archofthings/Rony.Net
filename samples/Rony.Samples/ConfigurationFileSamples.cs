@@ -81,6 +81,24 @@ public class ConfigurationFileSamples
     }
 
     [Fact]
+    public async Task Forward_unmatched_requests_to_a_real_server()
+    {
+        using var realServer = new MockServer(new TcpServer(0));
+        realServer.Mock.Send("LIST").Receive("real list");
+        realServer.Start();
+
+        using var server = MockServer.FromJson($$"""
+            { "version": 1, "rules": [ { "request": "PING", "reply": "PONG" } ],
+              "onUnmatched": { "forwardTo": { "host": "127.0.0.1", "port": {{realServer.Port}} } } }
+            """);
+        server.Start();
+
+        using var client = await TcpTestClient.ConnectAsync(server.Port);
+        Assert.Equal("PONG", await client.SendAndReceiveAsync("PING"));
+        Assert.Equal("real list", await client.SendAndReceiveAsync("LIST"));
+    }
+
+    [Fact]
     public async Task A_complete_example()
     {
         await WithFileAsync("""
@@ -204,6 +222,33 @@ public class ConfigurationFileSamples
 
             Assert.Equal("new", await ReplyAsync(server));
             server.Should().HaveReceived("PING", Times.Exactly(2));
+        });
+    }
+
+    [Fact]
+    public async Task Run_several_servers_from_one_file()
+    {
+        // The wiki JSON uses ports 5000 and 5001; the test uses free ports.
+        await WithFileAsync("""
+            {
+              "version": 1,
+              "servers": [
+                { "transport": "tcp", "port": 5000, "framing": { "type": "delimiter", "delimiter": "\n" } },
+                { "transport": "udp", "port": 5001 }
+              ],
+              "rules": [ { "request": "PING", "reply": "PONG" } ]
+            }
+            """.Replace("5000", "0").Replace("5001", "0"), async path =>
+        {
+            using var set = MockServerSet.FromFile(path);
+            set.Start();
+            // set.Servers[0] is the TCP server, set.Servers[1] the UDP server; set.Mock is the one shared handler
+
+            using var client = await TcpTestClient.ConnectAsync(set.Servers[0].Port);
+            Assert.Equal("PONG\n", await client.SendAndReceiveAsync("PING\n"));
+            Assert.Equal("PONG", await UdpTestClient.SendAndReceiveAsync(set.Servers[1].Port, "PING"));
+
+            set.Servers[0].Should().HaveReceived("PING", Times.Exactly(2));   // the requests of all servers
         });
     }
 

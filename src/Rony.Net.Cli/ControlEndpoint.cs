@@ -24,7 +24,8 @@ namespace Rony.Cli
         private const string ConnectionStateError =
             "The server uses per-connection state (stateScope \"connection\"); the control endpoint reads and sets only the server-wide state.";
 
-        private readonly MockServer _target;
+        private readonly IReadOnlyList<MockServer> _targets;
+        private MockServer _target => _targets[0];
         private readonly int _keep;
         private readonly int _port;
         private readonly MockServer _server;
@@ -33,10 +34,10 @@ namespace Rony.Cli
         private static readonly JsonSerializerOptions QuoteOptions = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         private long _last;
 
-        /// <summary>Prepares the endpoint for <paramref name="target"/>; <paramref name="keep"/> caps the kept entries (0 is unlimited).</summary>
-        public ControlEndpoint(MockServer target, int keep, IPAddress address, int port)
+        /// <summary>Prepares the endpoint for <paramref name="targets"/> (they share one handler); <paramref name="keep"/> caps the kept entries (0 is unlimited).</summary>
+        public ControlEndpoint(IReadOnlyList<MockServer> targets, int keep, IPAddress address, int port)
         {
-            _target = target;
+            _targets = targets;
             _keep = keep;
             _port = port;
             Address = address;
@@ -48,7 +49,7 @@ namespace Rony.Cli
             _server.Mock.MaxReceivedRequests = 16;
             _server.MaxConnectionRecords = 16;
             _server.Mock.Send("").Receive((Func<string, string>)Handle);
-            _target.RequestReceived += OnRequest;
+            foreach (var target in _targets) target.RequestReceived += OnRequest;
         }
 
         /// <summary>The address the endpoint listens on.</summary>
@@ -73,14 +74,19 @@ namespace Rony.Cli
         /// <summary>Stops listening and closes the control connections.</summary>
         public Task StopAsync()
         {
-            _target.RequestReceived -= OnRequest;
+            Unsubscribe();
             return _server.StopAsync();
         }
 
         public void Dispose()
         {
-            _target.RequestReceived -= OnRequest;
+            Unsubscribe();
             _server.Dispose();
+        }
+
+        private void Unsubscribe()
+        {
+            foreach (var target in _targets) target.RequestReceived -= OnRequest;
         }
 
         private void OnRequest(object sender, ReceivedRequest request)

@@ -35,6 +35,7 @@ namespace Rony.Net
         private readonly IListener _listener;
         private readonly IConnectionListener _connectionListener;
         private readonly IFaultInjectionListener _faultListener;
+        private readonly PassThrough _passThrough;
         private readonly object _syncRoot = new object();
         private readonly List<IDisposable> _owned = new List<IDisposable>();
         private bool _refusingConnections;
@@ -44,7 +45,7 @@ namespace Rony.Net
         private readonly ConcurrentDictionary<object, ClientConnection> _connectionsBySender = new ConcurrentDictionary<object, ClientConnection>();
         private CancellationTokenSource _cancellation;
         private Task _listenTask;
-        private int _lastConnectionId;
+        private readonly System.Runtime.CompilerServices.StrongBox<int> _lastConnectionId;
         private readonly Queue<string> _lifecycleLog = new Queue<string>();
         private bool _writingLifecycleLog;
         private TaskCompletionSource<bool> _lifecycleLogDrained;
@@ -122,13 +123,24 @@ namespace Rony.Net
         public event EventHandler<ReceivedRequest> RequestReceived;
 
         /// <summary>Creates a mock server on top of <paramref name="listener"/>. Call <see cref="Start"/> to begin listening.</summary>
-        public MockServer(IListener listener)
+        public MockServer(IListener listener) : this(listener, new RequestHandler(), new System.Runtime.CompilerServices.StrongBox<int>())
+        {
+        }
+
+        // The handler and the connection id counter are shared by the servers of a MockServerSet, so ids stay unique in the shared journal.
+        internal MockServer(IListener listener, RequestHandler mock, System.Runtime.CompilerServices.StrongBox<int> connectionIds)
         {
             _listener = listener ?? throw new ArgumentNullException(nameof(listener));
-            Mock = new RequestHandler();
+            Mock = mock;
+            _lastConnectionId = connectionIds;
 
             _connectionListener = listener as IConnectionListener;
             _faultListener = listener as IFaultInjectionListener;
+            if (_faultListener != null)
+            {
+                _passThrough = new PassThrough(_faultListener, sender => _listener.CloseAsync(sender),
+                    sender => _connectionsBySender.TryGetValue(sender, out var connection) && connection.IsOpen, Trace);
+            }
             if (_connectionListener != null)
             {
                 _connectionListener.ConnectionOpened += OnConnectionOpened;
@@ -143,7 +155,7 @@ namespace Rony.Net
         /// are resolved against the current directory.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="json"/> is null.</exception>
-        /// <exception cref="FormatException">The text is not valid JSON or the configuration is invalid; the message names the problem and where it is.</exception>
+        /// <exception cref="FormatException">The text is not valid JSON or the configuration is invalid (also when <c>servers</c> has more than one entry: use <see cref="MockServerSet"/>); the message names the problem and where it is.</exception>
         public static MockServer FromJson(string json) => FromJson(json, null);
 
         /// <summary>
@@ -312,6 +324,7 @@ namespace Rony.Net
                 _cancellation = null;
                 _refusingConnections = false;
                 _listener.Stop();
+                _passThrough?.CloseAll();
 
                 // Queued inside the lock, so the lines keep the order of the state changes; written after the lock
                 // is released (FlushLifecycleLog), so StopAsync cannot complete before this line is written.
@@ -405,6 +418,8 @@ namespace Rony.Net
                 Task[] pending;
                 lock (_conversations)
                     pending = _conversations.Values.Where(task => !task.IsCompleted).ToArray();
+                if (_passThrough != null)
+                    pending = pending.Concat(_passThrough.RunningPumps).ToArray();
                 if (pending.Length == 0) break;
                 await WaitQuietlyAsync(Task.WhenAll(pending)).ConfigureAwait(false);
             }
@@ -670,7 +685,7 @@ namespace Rony.Net
                 }
             }
 
-            var connection = new ClientConnection(this, Interlocked.Increment(ref _lastConnectionId), sender, remoteEndPoint, tls);
+            var connection = new ClientConnection(this, Interlocked.Increment(ref _lastConnectionId.Value), sender, remoteEndPoint, tls);
             _connectionsBySender[sender] = connection;
             DropRecords(_connections.Record(connection, _maxConnectionRecords, c => !c.IsOpen));
             try
@@ -720,6 +735,7 @@ namespace Rony.Net
             connection.MarkClosed();
             _connections.NotifyChanged();
             DropRecords(_connections.Trim(_maxConnectionRecords, c => !c.IsOpen));
+            _passThrough?.CloseConnectionsOf(sender);
             Trace($"{Label(connection)} disconnected");
             Raise(ConnectionClosed, connection);
         }
@@ -952,6 +968,13 @@ namespace Rony.Net
                 }
                 else
                 {
+                    if (step.ForwardHost != null)
+                    {
+                        if (_passThrough != null)
+                            await _passThrough.ForwardAsync(step, request, sender, label, cancellationToken).ConfigureAwait(false);
+                        else
+                            Trace($"{label} the listener cannot forward requests; no reply");
+                    }
                     if (abort)
                     {
                         Trace($"{label} resetting the connection{delay}");
@@ -959,7 +982,7 @@ namespace Rony.Net
                     }
                     if (kind == null)
                         _connectionListener?.CompleteWithoutReply(sender);
-                    if (!step.Disconnect && !step.Reset)
+                    if (!step.Disconnect && !step.Reset && step.ForwardHost == null)
                         Trace($"{label} no reply{delay}");
                 }
 

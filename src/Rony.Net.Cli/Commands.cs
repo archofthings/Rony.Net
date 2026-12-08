@@ -1,3 +1,4 @@
+using Rony.Handlers;
 using Rony.Interfaces;
 using Rony.Listeners;
 using Rony.Models;
@@ -5,6 +6,7 @@ using Rony.Net;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Authentication;
@@ -56,35 +58,58 @@ namespace Rony.Cli
         {
             // Read before loading, so an edit made right after the start is noticed.
             var baseline = line.Has("watch") ? ConfigWatcher.TryRead(path) : null;
-            using (var server = Load(path, overrides))
+            using (var set = Load(path, overrides))
             {
-                server.Mock.MaxReceivedRequests = keep;
-                server.MaxConnectionRecords = keep;
-                if (journal != null) server.RequestReceived += journal.Write;
-                var unix = server.Listener as UnixSocketServer;
-                var transport = unix != null ? "unix" : server.Listener is UdpServer ? "udp" : server.Listener is TcpServerSsl ? "tls" : "tcp";
-
-                // Attached before the server can accept a connection, so a client reacting to the line below loses no log line.
-                if (!line.Has("quiet")) server.Log = text => LogUnlessListening(sink, text);
-
-                // Created (and subscribed to the server) before the server starts, so no request is missed.
-                using (var endpoint = CreateControl(control, controlAddress, server, keep, unix == null && server.Listener is TcpServerBase))
+                var servers = set.Servers;
+                set.Mock.MaxReceivedRequests = keep;
+                foreach (var server in servers)
                 {
-                    try
+                    server.MaxConnectionRecords = keep;
+                    if (journal != null) server.RequestReceived += journal.Write;
+                    // Attached before the server can accept a connection, so a client reacting to the line below loses no log line.
+                    // With several servers every line starts with the transport and port, to tell them apart.
+                    if (!line.Has("quiet"))
                     {
-                        await server.StartAsync().ConfigureAwait(false);
+                        var current = server;
+                        server.Log = text => LogUnlessListening(sink, servers.Count > 1 ? $"{(current.Listener is UnixSocketServer socket ? "unix " + socket.Path : Transport(current) + ":" + current.Port)} {text}" : text);
                     }
-                    catch (ArgumentOutOfRangeException) when (unix != null)
+                }
+
+                // Created (and subscribed to the servers) before they start, so no request is missed.
+                using (var endpoint = CreateControl(control, controlAddress, servers, keep))
+                {
+                    // One by one, to know which server failed; the ones already started are stopped again.
+                    foreach (var server in servers)
                     {
-                        throw new InputException($"{path}: server.path \"{unix.Path}\" is too long for a Unix socket (the limit is about 104 bytes).");
-                    }
-                    catch (SocketException exception) when (unix != null && exception.SocketErrorCode == SocketError.AddressAlreadyInUse)
-                    {
-                        throw new InputException($"{path}: server.path \"{unix.Path}\" is already in use: a file exists at that path.");
+                        var unix = server.Listener as UnixSocketServer;
+                        try
+                        {
+                            server.Start();
+                        }
+                        catch (ArgumentOutOfRangeException) when (unix != null)
+                        {
+                            set.Stop();
+                            throw new InputException($"{path}: server.path \"{unix.Path}\" is too long for a Unix socket (the limit is about 104 bytes).");
+                        }
+                        catch (SocketException exception) when (unix != null && exception.SocketErrorCode == SocketError.AddressAlreadyInUse)
+                        {
+                            set.Stop();
+                            throw new InputException($"{path}: server.path \"{unix.Path}\" is already in use: a file exists at that path.");
+                        }
+                        catch
+                        {
+                            set.Stop();
+                            throw;
+                        }
                     }
 
                     if (endpoint != null) await endpoint.StartAsync().ConfigureAwait(false);
-                    sink.WriteLine(unix != null ? "Listening on unix " + unix.Path : $"Listening on {transport} {Format(server.Address, server.Port)}");
+                    foreach (var server in servers)
+                    {
+                        sink.WriteLine(server.Listener is UnixSocketServer socket
+                            ? "Listening on unix " + socket.Path
+                            : $"Listening on {Transport(server)} {Format(server.Address, server.Port)}");
+                    }
                     if (endpoint != null) WriteControlLine(sink, endpoint);
 
                     ConfigWatcher watcher = null;
@@ -92,7 +117,7 @@ namespace Rony.Cli
                     {
                         if (line.Has("watch"))
                         {
-                            watcher = new ConfigWatcher(server, path, baseline, sink);
+                            watcher = new ConfigWatcher(set, path, baseline, sink);
                             watcher.Start();
                         }
 
@@ -108,7 +133,7 @@ namespace Rony.Cli
                     }
 
                     if (endpoint != null) await endpoint.StopAsync().ConfigureAwait(false);
-                    await server.StopAsync().ConfigureAwait(false);
+                    await set.StopAsync().ConfigureAwait(false);
                 }
             }
 
@@ -299,7 +324,7 @@ namespace Rony.Cli
 
                     // Attached before the server can accept a connection, so a client reacting to the line below loses no log line.
                     if (!line.Has("quiet")) server.Log = text => LogUnlessListening(sink, text);
-                    using (var endpoint = CreateControl(control, controlAddress, server, keep, true))
+                    using (var endpoint = CreateControl(control, controlAddress, new[] { server }, keep))
                     {
                         await server.StartAsync().ConfigureAwait(false);
                         if (endpoint != null) await endpoint.StartAsync().ConfigureAwait(false);
@@ -320,13 +345,13 @@ namespace Rony.Cli
             return 0;
         }
 
-        /// <summary>Creates the control endpoint for <paramref name="server"/> (not started); null when <c>--control</c> is not given. <paramref name="tcp"/> tells that the mock listens on a TCP port.</summary>
-        private static ControlEndpoint CreateControl(int? port, IPAddress address, MockServer server, int keep, bool tcp)
+        /// <summary>Creates the control endpoint for <paramref name="servers"/> (not started); null when <c>--control</c> is not given.</summary>
+        private static ControlEndpoint CreateControl(int? port, IPAddress address, IReadOnlyList<MockServer> servers, int keep)
         {
             if (port == null) return null;
-            if (tcp && port.Value != 0 && port.Value == server.Port)
+            if (port.Value != 0 && servers.Any(server => !(server.Listener is UnixSocketServer) && server.Listener is TcpServerBase && server.Port == port.Value))
                 throw new UsageException($"--control must not be the port of the mock server ({port.Value}).");
-            return new ControlEndpoint(server, keep, address, port.Value);
+            return new ControlEndpoint(servers, keep, address, port.Value);
         }
 
         private static void WriteControlLine(Sink sink, ControlEndpoint endpoint)
@@ -336,11 +361,21 @@ namespace Rony.Cli
             sink.WriteLine($"Control on {Format(endpoint.Address, endpoint.Port)}");
         }
 
-        private static MockServer Load(string path, ConfigurationOverrides overrides)
+        private static string Transport(MockServer server) =>
+            server.Listener is UnixSocketServer ? "unix" : server.Listener is UdpServer ? "udp" : server.Listener is TcpServerSsl ? "tls" : "tcp";
+
+        private static MockServerSet Load(string path, ConfigurationOverrides overrides)
         {
             try
             {
-                return MockServer.FromFile(path, overrides);
+                if (overrides.Port != null)
+                {
+                    var fullPath = Path.GetFullPath(path);
+                    if (MockConfiguration.ServerCount(File.ReadAllText(fullPath), Path.GetDirectoryName(fullPath)) > 1)
+                        throw new UsageException($"{path} has several servers; --port cannot be used.");
+                }
+
+                return MockServerSet.FromFile(path, overrides);
             }
             catch (ArgumentException exception) when (exception.ParamName == "overrides")
             {

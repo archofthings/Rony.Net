@@ -12,37 +12,32 @@ Related items are grouped so that each version has one theme. The version number
 
 | Version | Theme | Items |
 |---|---|---|
-| 1.6.0 | Files and proxying: say more in a file, mock only a part | 21, 22, 23, 24, 25, 29, 32 |
+| 1.6.0 | Files and proxying: say more in a file, mock only a part | 22, 29, 35 (in this order; 21, 23 and 24 are done) |
 | 1.7.0 | Network conditions: resilience testing | 30, 31 |
-| 1.8.0 | Binary, long-lived and well-known protocols | 26, 27, 28, 33 |
+| 1.8.0 | Binary, long-lived and well-known protocols | 26, 27, 36, 33 |
+| any time | Small and independent | 37, 38, 39 |
+| later | Waiting for a request | 25, 28, 32, 40 |
 
-1.6.0, 1.7.0 and 1.8.0 do not depend on each other and can swap, except that item 31 builds on
-the pass-through of item 23; within 1.6.0, item 21 comes before 22 and 24 because they add to the file format it
-extends, and 23 before 29.
+1.6.0, 1.7.0 and 1.8.0 do not depend on each other and can swap; items 29 and 31 build on the pass-through
+(`ForwardTo`, done in 1.6.0). Item 36 comes before the SMTP recipe of item 33.
 
 Items 29 to 34 come from a look at what comparable tools offer (mountebank, Toxiproxy, MockServer's TCP chaos profile,
-Mockly) in October 2026; they are the features those tools have for raw TCP that Rony.Net lacks.
+Mockly) in October 2026; they are the features those tools have for raw TCP that Rony.Net lacks. Items 35 to 40 and
+the order come from a second look in December 2026 (WireMock, MockServer, Mockoon, mockd); the repository had no open
+issues then, so the order is a judgement, not measured demand.
 
 ## 1.6.0: files and proxying
 
 What a file can say, and mocking only a part of a real service.
 
-- **21. Several listeners in one file:** a `servers` array, so one configuration and one `rony run` serve, for example,
-  the TCP and the UDP port of the same device, sharing rules and state where asked.
 - **22. Faults in configuration files:** truncated, corrupted, chunked and throttled responses, and failing TLS
   handshakes, which today need code.
-- **23. Pass-through for unmatched requests:** `OnUnmatched().ForwardTo(host, port)` (and `onUnmatched: { "forwardTo": … }`
-  in a file) answers some requests from rules and sends the rest to a real server. Builds on `RecordingProxy`.
-- **24. Recording to configuration file:** `rony convert <recording.json>` and an API for it, so a recording becomes an
-  editable configuration instead of being rewritten by hand.
-- **25. Configuration files in YAML,** in `Rony.Net.Cli` only, because it needs a parser dependency and the core has
-  none.
-
-- **29. Learn mode: record on the first miss.** With pass-through (item 23) an unmatched request is forwarded once and
+- **29. Learn mode: record on the first miss.** With pass-through (`ForwardTo`) an unmatched request is forwarded once and
   its answer is kept as a rule, so the next identical request is answered without the real server; the learned rules
-  can be saved as a configuration file (item 24). What mountebank calls `proxyOnce`.
-- **32. Replies from a data file:** a rule looks a captured value up in a CSV or JSON file and uses the row in its reply
-  (`"lookup"` in a file, a small API in code), so one rule answers for many accounts, devices or products.
+  can be saved as a configuration file (`Recording.ToConfigurationJson`). What mountebank calls `proxyOnce`.
+- **35. Reply templating in configuration files:** today a text `reply` only takes capture groups (`$1`, `${name}`).
+  Add values a file cannot compute: the current time, a counter, a random number or id, and bytes of the request.
+  Covers most of what item 32 is for.
 
 ## 1.7.0: network conditions
 
@@ -56,7 +51,8 @@ them on the whole server, switchable in the middle of a test.
   configuration files and through the control endpoint of item 17. The set matches the "toxics" of Toxiproxy.
 - **31. A fault-injecting proxy:** the same conditions between a client and a real server, for example a database in a
   container: `new FaultProxy(targetHost, targetPort)` relays unchanged until a test turns a condition on. An
-  in-process alternative to Toxiproxy for .NET tests, and `rony proxy` for everything else. Builds on item 23.
+  in-process alternative to Toxiproxy for .NET tests, and `rony proxy` for everything else. Builds on the pass-through
+  (`ForwardTo`, `src/Rony/Listeners/PassThrough.cs`).
 
 ## 1.8.0: binary, long-lived and well-known protocols
 
@@ -65,12 +61,37 @@ them on the whole server, switchable in the middle of a test.
   hand-written predicate today.
 - **27. Scheduled server messages:** `OnConnect().Every(TimeSpan).Send("PING")` for heartbeats and keep-alives, stopping
   with the connection; also in configuration files. Today this needs a loop in the test that calls `BroadcastAsync`.
+- **36. STARTTLS:** a rule upgrades a plain connection to TLS after its reply (`.Then...StartTls()`, `"startTls": true`
+  in a file), as SMTP, IMAP, LDAP and PostgreSQL do. Not possible today: a listener is either plain or TLS.
+- **33. Protocol recipes, then presets:** first wiki recipes with the existing framing and matching for Redis (RESP),
+  SMTP and MLLP (HL7). A separate package (`Rony.Net.Protocols`) with helpers, and Modbus TCP and ISO 8583, only when
+  the recipes show what is missing.
+
+## Any time: small and independent
+
+- **37. `Rony.Net.TUnit`:** the `MockServerTest` base class and `LogTo(...)` for TUnit, as for the other frameworks.
+- **38. `Rony.Net.Aspire`:** `builder.AddRony(...)` runs the `rony` image as an Aspire resource.
+- **39. `rony mcp`:** an MCP server on top of the control endpoint, so a coding agent can load rules, read the
+  requests and switch the state. MockServer, Mockoon, WireMock and mockd have one.
+
+## Later: waiting for a request
+
+- **25. Configuration files in YAML,** in `Rony.Net.Cli` only, because it needs a parser dependency and the core has
+  none. No new capability.
 - **28. Windows named pipes:** a `NamedPipeServer` as the Windows counterpart of `UnixSocketServer`, with the same
   feature set and the same limits (no TLS, no RST).
+- **32. Replies from a data file:** a rule looks a captured value up in a CSV or JSON file and uses the row in its reply
+  (`"lookup"` in a file, a small API in code), so one rule answers for many accounts, devices or products. In code a
+  `Receive(...)` function does it already; item 35 covers most file cases.
+- **40. A scripted mock client:** the reverse role, connecting to a server under test and playing a conversation, with
+  the same matching and assertions. Opens the library to people who test TCP servers.
 
-- **33. Protocol presets** in a separate package (`Rony.Net.Protocols`), so the core stays small: framing and matching
-  helpers for protocols people ask a mock for, such as Redis (RESP), SMTP and other line protocols, MLLP (HL7),
-  Modbus TCP and ISO 8583, each with a wiki recipe.
+## Follow-ups
+
+- **F1. Flaky test under load:** `RecordingProxyTests.Bytes_Without_A_Complete_Message_Should_Be_Recorded_Raw_Above_The_Cap`
+  failed twice (32 s and 37 s) while several agents built and tested at once, and passed every rerun.
+- **F2. CS1998 warning** in `tests/Rony.FunctionalTests/RecordingProxyTests.cs:415`, shown only by the .NET 8 SDK
+  compiler (CI), against the 0-warnings rule.
 
 ## Ideas, not planned yet
 
@@ -78,8 +99,6 @@ them on the whole server, switchable in the middle of a test.
   of item 17 because a state does most of it already: rules with `"state": "outage"` win over rules without a state,
   and `{"command":"state","set":"outage"}` switches them on in one step. Worth building only when someone needs several
   sets active at once, or a switch that survives a `goTo` in the middle of a protocol flow.
-- A scripted mock client: the reverse role, connecting to a server under test and playing a conversation, with the
-  same matching and assertions.
 - A transcript of a whole conversation as one value, for snapshot tests.
 
 ## Not planned

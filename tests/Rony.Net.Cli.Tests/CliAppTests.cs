@@ -724,6 +724,41 @@ namespace Rony.Cli.Tests
             if (!tooLong) Assert.Equal("not a socket", File.ReadAllText(socketPath));
         }
 
+        private const string TwoServersConfig = @"{
+  ""version"": 1,
+  ""servers"": [
+    { ""transport"": ""tcp"", ""port"": 0, ""framing"": { ""type"": ""delimiter"", ""delimiter"": ""\n"" } },
+    { ""transport"": ""udp"", ""port"": 0 }
+  ],
+  ""rules"": [ { ""request"": ""PING"", ""reply"": ""PONG"" } ]
+}";
+
+        [Fact]
+        public async Task Run_Should_Serve_Every_Server_Of_The_File_And_Reject_A_Port_Override()
+        {
+            using var directory = new TempDirectory();
+            using var stop = new CancellationTokenSource();
+            var file = directory.Write("two.json", TwoServersConfig);
+            var output = new LineWriter();
+            var run = CliApp.RunAsync(new[] { "run", file, "--quiet" }, output, new LineWriter(), stop.Token);
+            var tcp = await output.WaitForLineAsync(l => l.StartsWith("Listening on tcp 127.0.0.1:")).WaitAsync(Limit);
+            var udp = await output.WaitForLineAsync(l => l.StartsWith("Listening on udp 127.0.0.1:")).WaitAsync(Limit);
+
+            Assert.Equal("PONG", await ExchangeAsync(PortOf(tcp), "PING"));
+            using (var client = new UdpClient())
+            {
+                await client.SendAsync(Encoding.UTF8.GetBytes("PING"), 4, "127.0.0.1", PortOf(udp));
+                Assert.Equal("PONG", Encoding.UTF8.GetString((await client.ReceiveAsync().WaitAsync(Limit)).Buffer));
+            }
+
+            stop.Cancel();
+            Assert.Equal(0, await run.WaitAsync(Limit));
+
+            var error = new LineWriter();
+            Assert.Equal(2, await CliApp.RunAsync(new[] { "run", file, "--port", "0" }, new LineWriter(), error, CancellationToken.None).WaitAsync(Limit));
+            Assert.Contains("--port", error.Text);
+        }
+
         [Fact]
         public async Task Run_Should_Serve_The_Udp_Scenario_Of_The_Wiki()
         {
