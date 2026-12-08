@@ -19,6 +19,11 @@ so you don't have to find them yourself. For problems with a known answer, see [
 - **A regular expression given in code has no timeout.** A slow pattern delays all clients, because rules are matched one
   request at a time. Patterns from a configuration file time out after one second.
 
+- **`ForwardTo` has three limits.** UDP and custom listeners without `IFaultInjectionListener` cannot forward (logged, no reply).
+  The forwarded bytes are the decoded request framed again with the listener's framing, so a custom framing whose `Encode` is
+  not the inverse of `Decode` changes them. The mock does not wait for the real server's answer, so with several requests
+  in flight its own replies can overtake relayed ones. See [Request Matching](Request-Matching#pass-through-to-a-real-server).
+
 ## TLS
 - **A rejected client certificate does not fail at the same moment on every system.** Depending on the operating system and
   the TLS version, the client sees the rejection while connecting or on its first read or write. Wait for it on the server

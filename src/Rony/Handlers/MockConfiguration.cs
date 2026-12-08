@@ -24,7 +24,7 @@ namespace Rony.Handlers
         private const SslProtocols Tls13 = (SslProtocols)12288;
         private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
 
-        private static readonly string[] ResponseFields = { "reply", "noReply", "disconnect", "reset", "afterMs", "goTo" };
+        private static readonly string[] ResponseFields = { "reply", "noReply", "disconnect", "reset", "forwardTo", "afterMs", "goTo" };
         private static readonly string[] MatcherFields = { "request", "match", "json" };
 
         private sealed class Body
@@ -47,6 +47,7 @@ namespace Rony.Handlers
             public bool NoReply;
             public bool Disconnect;
             public bool Reset;
+            public (string Host, int Port, bool Tls)? ForwardTo;
             public int? DelayMs;
             public string GoTo;
         }
@@ -430,6 +431,7 @@ namespace Rony.Handlers
             response.NoReply = OptBool(value, "noReply", where) ?? false;
             response.Disconnect = OptBool(value, "disconnect", where) ?? false;
             response.Reset = OptBool(value, "reset", where) ?? false;
+            if (value["forwardTo"].Exists) response.ForwardTo = ParseForwardTo(value["forwardTo"], Location(where, "forwardTo"));
             response.DelayMs = OptInt(value, "afterMs", where, 0, int.MaxValue);
             response.GoTo = OptString(value, "goTo", where);
             if (response.GoTo != null && response.GoTo.Length == 0) throw Error(Location(where, "goTo"), "must not be empty");
@@ -438,9 +440,21 @@ namespace Rony.Handlers
             if (response.Disconnect && response.Reset) throw Error(where, "\"disconnect\" and \"reset\" cannot both be set");
             if (response.NoReply && response.Disconnect) throw Error(where, "\"noReply\" and \"disconnect\" cannot both be set");
             if (response.NoReply && response.Reset) throw Error(where, "\"noReply\" and \"reset\" cannot both be set");
-            if (response.Reply == null && !response.NoReply && !response.Disconnect && !response.Reset)
-                throw Error(where, "needs a response: \"reply\", \"noReply\", \"disconnect\" or \"reset\"");
+            if (response.ForwardTo != null && (response.Reply != null || response.NoReply || response.Disconnect || response.Reset))
+                throw Error(where, "\"forwardTo\" cannot be combined with \"reply\", \"noReply\", \"disconnect\" or \"reset\"");
+            if (response.Reply == null && !response.NoReply && !response.Disconnect && !response.Reset && response.ForwardTo == null)
+                throw Error(where, "needs a response: \"reply\", \"noReply\", \"disconnect\", \"reset\" or \"forwardTo\"");
             return response;
+        }
+
+        private static (string Host, int Port, bool Tls) ParseForwardTo(JsonData value, string where)
+        {
+            if (value.Kind != JsonDataKind.Object) throw Error(where, "must be an object");
+            CheckProperties(value, where, "host", "port", "tls");
+            var host = OptString(value, "host", where);
+            if (string.IsNullOrEmpty(host)) throw Error(Location(where, "host"), "is required and must be a non-empty string");
+            var port = RequiredInt(value, "port", where, 1, 65535);
+            return (host, port, OptBool(value, "tls", where) ?? false);
         }
 
         private static Body ParseBody(JsonData value, string where)
@@ -682,6 +696,11 @@ namespace Rony.Handlers
 
                     if (response.Disconnect) builder.AndDisconnect();
                     else if (response.Reset) builder.AndResetConnection();
+                }
+                else if (response.ForwardTo != null)
+                {
+                    var target = response.ForwardTo.Value;
+                    builder = first ? start.ForwardTo(target.Host, target.Port, target.Tls) : builder.ThenForward(target.Host, target.Port, target.Tls);
                 }
                 else if (response.NoReply)
                 {

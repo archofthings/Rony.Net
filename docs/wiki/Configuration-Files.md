@@ -154,11 +154,18 @@ A response is a set of these properties, used inline in a rule, in `onConnect` a
 | `disconnect` | `true` closes the connection after the reply, or right away without a `reply` | `AndDisconnect()` / `Disconnect()` |
 | `reset` | `true` aborts the connection with a TCP reset, after the reply if there is one | `AndResetConnection()` / `ResetConnection()` |
 | `noReply` | `true` accepts the request and stays silent | `NoReply()` |
+| `forwardTo` | an object `{ "host": "...", "port": 1-65535, "tls": false }` that passes the request to a real server and relays its answer (`tls` is optional; default certificate validation) | `ForwardTo(...)` |
 | `afterMs` | wait this many milliseconds (whole number, zero or more) before the response | `After(...)` |
 | `goTo` | move the [scenario](Stateful-Scenarios) to this state once the response is used | `GoTo(...)` |
 
-A response needs one of `reply`, `disconnect`, `reset` or `noReply`. `reply` and `noReply` exclude each other, as do
-`disconnect` and `reset`, and `noReply` cannot be combined with `disconnect` or `reset`.
+A response needs one of `reply`, `disconnect`, `reset`, `noReply` or `forwardTo`. `reply` and `noReply` exclude each other, as do
+`disconnect` and `reset`, and `noReply` cannot be combined with `disconnect` or `reset`. `forwardTo` excludes all four; `afterMs`
+and `goTo` combine with it.
+
+```json
+{ "version": 1, "rules": [ { "request": "PING", "reply": "PONG" } ],
+  "onUnmatched": { "forwardTo": { "host": "127.0.0.1", "port": 5432 } } }
+```
 
 ### Sequences
 `replies` is a non-empty array of responses used in order, one per matching request; the last one keeps repeating (like
@@ -251,7 +258,7 @@ Other examples:
 | `version: 2 is not supported; only version 1 is supported` | another value (here 2) |
 | `rules[2]: "reply" and "replies" cannot both be set` | inline response and a sequence |
 | `rules[0]: needs one of "request", "match" or "json"` | no matcher (two matchers: `"request" and "match" cannot both be set`) |
-| `rules[0]: needs a response: "reply", "noReply", "disconnect" or "reset"` | a rule without a response |
+| `rules[0]: needs a response: "reply", "noReply", "disconnect", "reset" or "forwardTo"` | a rule without a response |
 | `rules[3].match: is not a valid regular expression: ...` | the regular expression error text follows |
 | `rules[1].request.base64: is not valid base64` | |
 | `rules[1]: A response is already configured for request ...` | the same request twice |

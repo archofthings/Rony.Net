@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Net.Security;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -225,6 +226,36 @@ namespace Rony.Handlers
 
         /// <summary>Accepts the request but never replies, to test client timeouts.</summary>
         public ResponseBuilder NoReply() => Add(ResponseStep.NoReply());
+
+        /// <summary>
+        /// Forwards the request to the real server at <paramref name="host"/>:<paramref name="port"/> and relays every byte that
+        /// server sends back to the client unchanged; the mock sends no reply of its own. A client connection gets one
+        /// connection to the target, opened by its first forwarded request and reused by the later ones; it ends with the client
+        /// connection. When the target closes the connection or fails, the client connection is closed too. The request is
+        /// forwarded as the listener frames a message, so a custom framing whose <c>Encode</c> is not the inverse of <c>Decode</c>
+        /// changes the bytes. Works after any rule start, <c>OnConnect()</c> (relays the real server's greeting) and
+        /// <c>OnUnmatched()</c> (the request is still recorded as unmatched). Not supported by UDP or by a listener without
+        /// <see cref="Rony.Interfaces.IFaultInjectionListener"/>: those log it and send no reply. The mock does not wait for
+        /// the real server's answer, so with several requests in flight its own replies can overtake relayed ones.
+        /// <c>Truncated</c>, <c>Corrupted</c>, <c>InChunks</c> and <c>Throttled</c> cannot follow it (it sends no reply, as after
+        /// <see cref="NoReply"/>); <c>After</c> delays the forwarding and <c>GoTo</c> changes the state when the step is used.
+        /// </summary>
+        /// <param name="host">The name or address of the real server; also the name checked in its certificate when <paramref name="tls"/> is set.</param>
+        /// <param name="port">The port of the real server, 1 to 65535.</param>
+        /// <param name="tls">Speak TLS to the real server.</param>
+        /// <param name="certificateValidation">Validates the certificate of the real server; null uses the default validation.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="host"/> is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="port"/> is outside 1 to 65535.</exception>
+        /// <example><code>
+        /// server.Mock.Send("PING").Receive("PONG");
+        /// server.Mock.OnUnmatched().ForwardTo("127.0.0.1", realPort);
+        /// </code></example>
+        public ResponseBuilder ForwardTo(string host, int port, bool tls = false, RemoteCertificateValidationCallback certificateValidation = null)
+        {
+            if (host == null) throw new ArgumentNullException(nameof(host));
+            if (port < 1 || port > 65535) throw new ArgumentOutOfRangeException(nameof(port), "The port must be between 1 and 65535.");
+            return Add(ResponseStep.Forward(host, port, tls, certificateValidation));
+        }
 
         /// <summary>
         /// Removes every configured response (including <see cref="OnConnect"/> and <see cref="OnUnmatched"/>) and every

@@ -80,6 +80,7 @@ Available as `server.Mock`.
 | `Disconnect()` | Closes the TCP connection without replying |
 | `ResetConnection()` | Aborts the TCP connection with a reset (RST) without replying |
 | `NoReply()` | Never replies |
+| `ForwardTo(string host, int port, bool tls = false, RemoteCertificateValidationCallback certificateValidation = null)` | Forwards the request to a real server and relays its bytes back to the client (TCP, TLS, Unix socket). See [Pass-through](Request-Matching#pass-through-to-a-real-server) |
 
 **Matching and state**
 

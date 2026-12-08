@@ -37,6 +37,25 @@ public class UnmatchedRequestSamples
     }
 
     [Fact]
+    public async Task Pass_unmatched_requests_through_to_a_real_server()
+    {
+        using var realServer = new MockServer(new TcpServer(0));
+        realServer.Mock.Send("LIST").Receive("real list");
+        realServer.Start();
+
+        using var server = new MockServer(new TcpServer(0));
+        server.Mock.Send("PING").Receive("PONG");                         // answered by the mock
+        server.Mock.OnUnmatched().ForwardTo("127.0.0.1", realServer.Port); // everything else goes to the real server
+        server.Start();
+
+        using var client = await TcpTestClient.ConnectAsync(server.Port);
+        Assert.Equal("PONG", await client.SendAndReceiveAsync("PING"));
+        Assert.Equal("real list", await client.SendAndReceiveAsync("LIST"));
+        server.Should().HaveReceived("LIST");   // still recorded as unmatched
+        Assert.Single(server.Mock.UnmatchedRequests);
+    }
+
+    [Fact]
     public async Task Ignore_unmatched_requests()
     {
         using var server = new MockServer(new TcpServer(0));
