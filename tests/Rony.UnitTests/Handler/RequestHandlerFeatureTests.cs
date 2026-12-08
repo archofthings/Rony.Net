@@ -54,6 +54,15 @@ namespace Rony.Tests.Handler
         }
 
         [Theory]
+        [InlineData(null, 80)]
+        [InlineData("h", 0)]
+        [InlineData("h", 65536)]
+        public void ForwardTo_Should_Reject_A_Missing_Host_And_A_Port_Outside_1_To_65535(string host, int port)
+        {
+            Assert.ThrowsAny<ArgumentException>(() => _handler.OnUnmatched().ForwardTo(host, port));
+        }
+
+        [Theory]
         [InlineData("disconnect")]
         [InlineData("noreply")]
         [InlineData("reset")]

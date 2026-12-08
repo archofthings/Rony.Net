@@ -35,6 +35,7 @@ namespace Rony.Net
         private readonly IListener _listener;
         private readonly IConnectionListener _connectionListener;
         private readonly IFaultInjectionListener _faultListener;
+        private readonly PassThrough _passThrough;
         private readonly object _syncRoot = new object();
         private readonly List<IDisposable> _owned = new List<IDisposable>();
         private bool _refusingConnections;
@@ -135,6 +136,11 @@ namespace Rony.Net
 
             _connectionListener = listener as IConnectionListener;
             _faultListener = listener as IFaultInjectionListener;
+            if (_faultListener != null)
+            {
+                _passThrough = new PassThrough(_faultListener, sender => _listener.CloseAsync(sender),
+                    sender => _connectionsBySender.TryGetValue(sender, out var connection) && connection.IsOpen, Trace);
+            }
             if (_connectionListener != null)
             {
                 _connectionListener.ConnectionOpened += OnConnectionOpened;
@@ -318,6 +324,7 @@ namespace Rony.Net
                 _cancellation = null;
                 _refusingConnections = false;
                 _listener.Stop();
+                _passThrough?.CloseAll();
 
                 // Queued inside the lock, so the lines keep the order of the state changes; written after the lock
                 // is released (FlushLifecycleLog), so StopAsync cannot complete before this line is written.
@@ -411,6 +418,8 @@ namespace Rony.Net
                 Task[] pending;
                 lock (_conversations)
                     pending = _conversations.Values.Where(task => !task.IsCompleted).ToArray();
+                if (_passThrough != null)
+                    pending = pending.Concat(_passThrough.RunningPumps).ToArray();
                 if (pending.Length == 0) break;
                 await WaitQuietlyAsync(Task.WhenAll(pending)).ConfigureAwait(false);
             }
@@ -726,6 +735,7 @@ namespace Rony.Net
             connection.MarkClosed();
             _connections.NotifyChanged();
             DropRecords(_connections.Trim(_maxConnectionRecords, c => !c.IsOpen));
+            _passThrough?.CloseConnectionsOf(sender);
             Trace($"{Label(connection)} disconnected");
             Raise(ConnectionClosed, connection);
         }
@@ -958,6 +968,13 @@ namespace Rony.Net
                 }
                 else
                 {
+                    if (step.ForwardHost != null)
+                    {
+                        if (_passThrough != null)
+                            await _passThrough.ForwardAsync(step, request, sender, label, cancellationToken).ConfigureAwait(false);
+                        else
+                            Trace($"{label} the listener cannot forward requests; no reply");
+                    }
                     if (abort)
                     {
                         Trace($"{label} resetting the connection{delay}");
@@ -965,7 +982,7 @@ namespace Rony.Net
                     }
                     if (kind == null)
                         _connectionListener?.CompleteWithoutReply(sender);
-                    if (!step.Disconnect && !step.Reset)
+                    if (!step.Disconnect && !step.Reset && step.ForwardHost == null)
                         Trace($"{label} no reply{delay}");
                 }
 

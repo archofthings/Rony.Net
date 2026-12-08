@@ -122,12 +122,25 @@ namespace Rony.Tests.Handler
         [InlineData("{ 'version': 1, 'server': { 'maxBufferedBytes': -1 } }", "server.maxBufferedBytes: must be a whole number")]
         [InlineData("{ 'version': 1, 'server': { 'transport': 'udp', 'maxBufferedBytes': 10 } }", "server.maxBufferedBytes: not allowed with transport \"udp\"")]
         [InlineData("{ 'version': 1, 'rules': [ { 'requst': 'a', 'reply': 'x' } ] }", "rules[0]: unknown property \"requst\"")]
+        [InlineData("{ 'version': 1, 'rules': [ { 'request': 'a', 'forwardTo': { 'port': 5 } } ] }", "rules[0].forwardTo.host: is required")]
+        [InlineData("{ 'version': 1, 'rules': [ { 'request': 'a', 'forwardTo': { 'host': 'h', 'port': 70000 } } ] }", "rules[0].forwardTo.port: must be a whole number from 1 to 65535")]
+        [InlineData("{ 'version': 1, 'rules': [ { 'request': 'a', 'forwardTo': { 'host': 'h', 'port': 5, 'cert': 'x' } } ] }", "rules[0].forwardTo: unknown property \"cert\"")]
+        [InlineData("{ 'version': 1, 'rules': [ { 'request': 'a', 'reply': 'x', 'forwardTo': { 'host': 'h', 'port': 5 } } ] }", "rules[0]: \"forwardTo\" cannot be combined with")]
         [InlineData("{ 'version': 1, 'server': { 'transport': 'tls', 'tls': { 'certificate': 'missing-file.pfx' } } }", "server.tls.certificate: file not found")]
         public void FromJson_Should_Reject_Invalid_Configurations_Naming_The_Problem_And_Where(string json, string message)
         {
             var exception = Assert.Throws<FormatException>(() => MockServer.FromJson(Json(json)));
 
             Assert.Contains(message, exception.Message);
+        }
+
+        [Fact]
+        public void ValidateJson_Should_Accept_ForwardTo_In_Every_Place_A_Response_Is_Allowed()
+        {
+            MockServer.ValidateJson(Json(@"{ 'version': 1,
+                'onConnect': { 'forwardTo': { 'host': '127.0.0.1', 'port': 5432 } },
+                'onUnmatched': { 'forwardTo': { 'host': 'db', 'port': 5432, 'tls': true }, 'afterMs': 5, 'goTo': 'x' },
+                'rules': [ { 'request': 'a', 'replies': [ { 'reply': 'x' }, { 'forwardTo': { 'host': 'h', 'port': 1 } } ] } ] }"));
         }
 
         [Fact]

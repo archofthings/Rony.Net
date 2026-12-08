@@ -81,6 +81,24 @@ public class ConfigurationFileSamples
     }
 
     [Fact]
+    public async Task Forward_unmatched_requests_to_a_real_server()
+    {
+        using var realServer = new MockServer(new TcpServer(0));
+        realServer.Mock.Send("LIST").Receive("real list");
+        realServer.Start();
+
+        using var server = MockServer.FromJson($$"""
+            { "version": 1, "rules": [ { "request": "PING", "reply": "PONG" } ],
+              "onUnmatched": { "forwardTo": { "host": "127.0.0.1", "port": {{realServer.Port}} } } }
+            """);
+        server.Start();
+
+        using var client = await TcpTestClient.ConnectAsync(server.Port);
+        Assert.Equal("PONG", await client.SendAndReceiveAsync("PING"));
+        Assert.Equal("real list", await client.SendAndReceiveAsync("LIST"));
+    }
+
+    [Fact]
     public async Task A_complete_example()
     {
         await WithFileAsync("""

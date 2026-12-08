@@ -53,6 +53,9 @@ namespace Rony.Handlers
         /// <summary>Stays silent the next time the request arrives.</summary>
         public ResponseBuilder ThenNoReply() => Add(ResponseStep.NoReply());
 
+        /// <summary>Adds a forward step after the previous one (used by configuration files).</summary>
+        internal ResponseBuilder ThenForward(string host, int port, bool tls) => Add(ResponseStep.Forward(host, port, tls, null));
+
         /// <summary>Waits <paramref name="delay"/> before the previous response is sent.</summary>
         public ResponseBuilder After(TimeSpan delay)
         {

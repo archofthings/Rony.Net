@@ -28,8 +28,14 @@ public class LoggingSamples
     public async Task The_log_shows_why_a_response_was_empty()
     {
         var log = new List<string>();
+        // The log is written after the request is recorded, so wait for the last line, not for the request.
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var server = new MockServer(new TcpServer(0) { Framing = MessageFraming.Delimiter("\n") });
-        server.Log = line => { lock (log) log.Add(line); };
+        server.Log = line =>
+        {
+            lock (log) log.Add(line);
+            if (line.Contains("#1 no reply")) done.TrySetResult();
+        };
         server.Mock.Send("PRICE ACME").Receive(text => decimal.Parse(text.Split(' ')[2]).ToString());   // bug: no [2]
         server.Mock.OnUnmatched().NoReply();
         server.Start();
@@ -38,7 +44,7 @@ public class LoggingSamples
         await client.SendAsync("PRICE ACME\n");
         await server.Mock.WaitForRequestAsync("PRICE ACME");
         await client.SendAsync("PRCE ACME\n");
-        await server.Mock.WaitForRequestAsync("PRCE ACME");
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         string all;
         lock (log) all = string.Join("\n", log);
