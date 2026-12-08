@@ -20,5 +20,4 @@ Describe the branch against main, not only its last commit. Delete a section tha
 - `dotnet build`: 0 warnings.
 - `dotnet test`: <N> passed, 0 failed (<unit> unit, <functional> functional, <samples> samples, <framework> in the framework test projects).
 <!-- Add what was checked by hand, and the reviewer verdict for multi-step branches. -->
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+<!-- No "Generated with Claude Code" line or any other attribution. -->

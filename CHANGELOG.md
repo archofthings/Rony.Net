@@ -2,6 +2,15 @@
 
 Full documentation: [Rony.Net wiki](https://github.com/archofthings/Rony.Net/wiki).
 
+## 1.6.0 (unreleased)
+
+No breaking changes.
+
+### Added
+- `ForwardTo(host, port, tls, certificateValidation)` on a rule, `OnConnect()` or `OnUnmatched()` passes the request to a real
+  server and relays its bytes back to the client, so a mock answers some requests itself and passes the rest through. TCP, TLS and
+  Unix socket listeners; a configuration file does the same with `"forwardTo": { "host", "port", "tls" }`.
+
 ## 1.5.0
 
 No breaking changes.
