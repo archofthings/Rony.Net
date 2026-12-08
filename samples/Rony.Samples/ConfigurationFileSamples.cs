@@ -207,6 +207,33 @@ public class ConfigurationFileSamples
         });
     }
 
+    [Fact]
+    public async Task Run_several_servers_from_one_file()
+    {
+        // The wiki JSON uses ports 5000 and 5001; the test uses free ports.
+        await WithFileAsync("""
+            {
+              "version": 1,
+              "servers": [
+                { "transport": "tcp", "port": 5000, "framing": { "type": "delimiter", "delimiter": "\n" } },
+                { "transport": "udp", "port": 5001 }
+              ],
+              "rules": [ { "request": "PING", "reply": "PONG" } ]
+            }
+            """.Replace("5000", "0").Replace("5001", "0"), async path =>
+        {
+            using var set = MockServerSet.FromFile(path);
+            set.Start();
+            // set.Servers[0] is the TCP server, set.Servers[1] the UDP server; set.Mock is the one shared handler
+
+            using var client = await TcpTestClient.ConnectAsync(set.Servers[0].Port);
+            Assert.Equal("PONG\n", await client.SendAndReceiveAsync("PING\n"));
+            Assert.Equal("PONG", await UdpTestClient.SendAndReceiveAsync(set.Servers[1].Port, "PING"));
+
+            set.Servers[0].Should().HaveReceived("PING", Times.Exactly(2));   // the requests of all servers
+        });
+    }
+
     private static async Task<string> ReplyAsync(MockServer server)
     {
         using var tcp = new TcpClient();

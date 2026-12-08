@@ -251,5 +251,42 @@ namespace Rony.Tests.Handler
             Assert.Equal(expected.Message, actual.Message);
             MockServer.ValidateJson(Json("{ 'version': 1, 'rules': [ { 'request': 'A', 'reply': 'x' } ] }"));
         }
+
+        [Fact]
+        public void Servers_Should_Create_One_Server_Per_Entry_That_Share_The_Rules()
+        {
+            using var set = MockServerSet.FromJson(Json("{ 'version': 1, 'servers': [ { 'port': 0 }, { 'transport': 'udp', 'port': 0 } ], 'rules': [ { 'request': 'PING', 'reply': 'PONG' } ] }"));
+
+            Assert.Equal(2, set.Servers.Count);
+            Assert.IsType<Rony.Listeners.TcpServer>(set.Servers[0].Listener);
+            Assert.IsType<Rony.Listeners.UdpServer>(set.Servers[1].Listener);
+            Assert.All(set.Servers, server => Assert.Same(set.Mock, server.Mock));
+            Assert.Equal("PONG", Reply(set.Servers[1], "PING"));
+        }
+
+        [Theory]
+        [InlineData("{ 'version': 1, 'server': { 'port': 0 }, 'servers': [ { 'port': 0 } ] }", "servers: cannot be used together with \"server\"")]
+        [InlineData("{ 'version': 1, 'servers': [] }", "servers: must be a non-empty array")]
+        [InlineData("{ 'version': 1, 'servers': [ { 'port': 0 }, { 'port': 70000 } ] }", "servers[1].port: ")]
+        [InlineData("{ 'version': 1, 'servers': [ { 'port': 0 }, { 'transport': 'udp', 'path': 'x' } ] }", "servers[1].path: not allowed")]
+        [InlineData("{ 'version': 1, 'servers': [ { 'port': 0 }, { 'transport': 'tls', 'tls': { 'certificate': 'missing.pfx' } } ] }", "servers[1].tls.certificate: file not found")]
+        public void Servers_Errors_Should_Name_The_Location(string json, string expected)
+        {
+            var exception = Assert.Throws<FormatException>(() => MockServer.FromJson(Json(json)));
+
+            Assert.StartsWith(expected, exception.Message);
+            Assert.Equal(exception.Message, Assert.Throws<FormatException>(() => MockServer.ValidateJson(Json(json))).Message);
+        }
+
+        [Fact]
+        public void MockServer_Should_Refuse_Several_Servers_And_A_Port_Override_Should_Need_One_Server()
+        {
+            var several = Json("{ 'version': 1, 'servers': [ { 'port': 0 }, { 'port': 0 } ] }");
+
+            var exception = Assert.Throws<FormatException>(() => MockServer.FromJson(several));
+            Assert.Contains("use MockServerSet", exception.Message);
+            Assert.Throws<ArgumentException>(() => MockServerSet.FromJson(several, null, new ConfigurationOverrides { Port = 0 }));
+            using var single = MockServer.FromJson(Json("{ 'version': 1, 'servers': [ { 'port': 1 } ] }"), null, new ConfigurationOverrides { Port = 0 });
+        }
     }
 }

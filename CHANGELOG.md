@@ -2,6 +2,16 @@
 
 Full documentation: [Rony.Net wiki](https://github.com/archofthings/Rony.Net/wiki).
 
+## 1.6.0 (unreleased)
+
+No breaking changes.
+
+### Added
+- One configuration file can describe several servers: `"servers": [ ... ]` instead of `"server"`, all sharing the rules, the scenario state
+  and the request journal (for example the TCP and the UDP port of one device). `MockServerSet.FromFile` / `FromJson` create them,
+  `rony run` serves them all (one `Listening on` line each, log lines prefixed with transport and port). `--port` is not allowed with
+  several servers. `MockServer.FromFile` still takes a file with one server.
+
 ## 1.5.0
 
 No breaking changes.

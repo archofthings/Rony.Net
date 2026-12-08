@@ -53,6 +53,7 @@ Plain JSON: no comments and no trailing commas. Remember to escape backslashes a
 |---|---|
 | `version` | Required, must be `1`. |
 | `server` | Optional object: the listener, see [Server](#server). Without it: TCP on `127.0.0.1`, port `0`, no framing. |
+| `servers` | Optional array of server objects instead of `server`, see [Several servers](#several-servers). |
 | `stateScope` | `"server"` (default) or `"connection"`: whether the [scenario state](Stateful-Scenarios) is shared or kept per connection. |
 | `failOnUnmatched` | `true` sets `Mock.FailOnUnmatched` (see [unmatched requests](Request-Matching#unmatched-requests)). Default `false`. |
 | `onConnect` | A [response](#responses) sent as soon as a client connects (TCP, TLS and Unix; not with UDP). Like `Mock.OnConnect()`. |
@@ -106,6 +107,34 @@ They are the framings of `MessageFraming`; custom framings are not available in 
 The generated certificate is not reachable from the returned server, so a test client either accepts any certificate or
 you use a PFX file you created and trust yourself. The certificate (generated or loaded) is disposed with the server.
 A missing file (the message names the resolved path) and a file that cannot be loaded are errors.
+
+## Several servers
+`"servers"` takes a non-empty array of the same objects as `server` (errors name the entry: `servers[1].port: ...`), for a device that
+listens on a TCP and a UDP port. It replaces `server`; using both is an error. Everything else in the file (`rules`, `onConnect`,
+`onUnmatched`, `stateScope`, `failOnUnmatched`) applies to every server (UDP servers ignore `onConnect`, as there is no connection; it is an error only when every server is UDP): one set of rules, one scenario state and one journal of
+received requests. There are no rules per server.
+```json
+{
+  "version": 1,
+  "servers": [
+    { "transport": "tcp", "port": 5000, "framing": { "type": "delimiter", "delimiter": "\n" } },
+    { "transport": "udp", "port": 5001 }
+  ],
+  "rules": [ { "request": "PING", "reply": "PONG" } ]
+}
+```
+`MockServerSet` creates and runs them (it also accepts a file with one `server`); `MockServer.FromFile` throws a `FormatException` for a
+file with more than one entry. `Start()` starts all servers (when one fails, the others are stopped again), `Stop()` and `Dispose()`
+stop all.
+```csharp
+using var set = MockServerSet.FromFile("device.json");
+set.Start();
+// set.Servers[0] is the TCP server, set.Servers[1] the UDP server; set.Mock is the one shared handler
+set.Servers[0].Should().HaveReceived("PING");   // the requests of all servers
+```
+`ConfigurationOverrides.Address` applies to every server except `unix` entries when the set has other servers (a set of only `unix` servers rejects it as before); a `Port` override is an `ArgumentException` with more than one server.
+`set.ReloadFile(path)` replaces the shared rules; `MockServer.ValidateFile` accepts `servers`. The journal does not say which server received a request. UDP per-connection state is keyed by the client address, so one client address shares its state across two UDP servers. Each server keeps its own connections and
+log; connection numbers are unique across the set.
 
 ## Rules
 A rule has **exactly one matcher**, optionally a `state`, and a [response](#responses) or a [sequence](#sequences).

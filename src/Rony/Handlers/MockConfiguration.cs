@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -63,6 +64,7 @@ namespace Rony.Handlers
 
         private sealed class ServerSettings
         {
+            public string Where;
             public string Transport = "tcp";
             public IPAddress Address = IPAddress.Loopback;
             public int Port;
@@ -71,6 +73,7 @@ namespace Rony.Handlers
             public bool KeepAlive = true;
             public IMessageFraming Framing = MessageFraming.None;
             public string CertificatePath;
+            public string CertificateWhere;
             public string CertificatePassword;
             public SslProtocols Protocol = SslProtocols.None;
             public bool RequireClientCertificate;
@@ -82,7 +85,7 @@ namespace Rony.Handlers
 
         private sealed class Configuration
         {
-            public ServerSettings Settings;
+            public List<ServerSettings> Servers;
             public string StateScope;
             public bool FailOnUnmatched;
             public List<Response> OnConnect;
@@ -90,23 +93,45 @@ namespace Rony.Handlers
             public List<Rule> Rules;
         }
 
-        public static MockServer Create(string json, string baseDirectory, ConfigurationOverrides overrides)
+        public static MockServer Create(string json, string baseDirectory, ConfigurationOverrides overrides) =>
+            CreateServers(json, baseDirectory, overrides, 1)[0];
+
+        /// <summary>Creates one server per entry of <c>servers</c> (or the single <c>server</c>), all sharing one <see cref="RequestHandler"/> with the rules applied.</summary>
+        public static List<MockServer> CreateServers(string json, string baseDirectory, ConfigurationOverrides overrides, int max = int.MaxValue)
         {
             var configuration = Parse(json, baseDirectory);
-            if (overrides != null) ApplyOverrides(configuration.Settings, overrides);
+            if (configuration.Servers.Count > max)
+                throw Error("servers", "has more than one entry; use MockServerSet to run several servers");
+            if (overrides != null)
+            {
+                if (overrides.Port != null && configuration.Servers.Count > 1)
+                    throw new ArgumentException("The port cannot be overridden when the configuration has several servers.", nameof(overrides));
+                // In a set with other servers, the unix entries keep their path; the address applies to the rest.
+                var skipUnix = configuration.Servers.Any(settings => settings.Transport != "unix");
+                foreach (var settings in configuration.Servers)
+                {
+                    if (!(skipUnix && settings.Transport == "unix")) ApplyOverrides(settings, overrides);
+                }
+            }
 
-            var server = CreateServer(configuration.Settings);
+            var mock = new RequestHandler();
+            var ids = new StrongBox<int>();
+            var servers = new List<MockServer>();
             try
             {
-                ApplyRules(server.Mock, configuration);
-                return server;
+                foreach (var settings in configuration.Servers) servers.Add(CreateServer(settings, mock, ids));
+                ApplyRules(mock, configuration);
+                return servers;
             }
             catch
             {
-                server.Dispose();
+                foreach (var server in servers) server.Dispose();
                 throw;
             }
         }
+
+        /// <summary>The number of servers a configuration describes (1 without <c>servers</c>).</summary>
+        public static int ServerCount(string json, string baseDirectory) => Parse(json, baseDirectory).Servers.Count;
 
         /// <summary>Checks everything <see cref="Create"/> checks except what needs a listener: nothing is bound.</summary>
         public static void Validate(string json, string baseDirectory) => Build(json, baseDirectory, out _);
@@ -126,9 +151,11 @@ namespace Rony.Handlers
         private static RequestHandler Build(string json, string baseDirectory, out int ruleCount)
         {
             var configuration = Parse(json, baseDirectory);
-            var settings = configuration.Settings;
-            if (settings.Transport == "tls" && settings.CertificatePath != null)
-                LoadCertificate(settings.CertificatePath, settings.CertificatePassword).Dispose();
+            foreach (var settings in configuration.Servers)
+            {
+                if (settings.Transport == "tls" && settings.CertificatePath != null)
+                    LoadCertificate(settings.CertificatePath, settings.CertificatePassword, settings.CertificateWhere).Dispose();
+            }
             var handler = new RequestHandler();
             ApplyRules(handler, configuration);
             ruleCount = configuration.Rules.Count;
@@ -141,26 +168,39 @@ namespace Rony.Handlers
 
             var root = JsonData.Parse(json);
             if (root.Kind != JsonDataKind.Object) throw Error(Root, "must be a JSON object");
-            CheckProperties(root, Root, "version", "server", "stateScope", "failOnUnmatched", "onConnect", "onUnmatched", "rules");
+            CheckProperties(root, Root, "version", "server", "servers", "stateScope", "failOnUnmatched", "onConnect", "onUnmatched", "rules");
 
             if (!root["version"].Exists) throw Error("version", $"is missing; the only supported version is {Version}");
             if (root["version"].AsNumber() != Version)
                 throw Error("version", $"{root["version"]} is not supported; only version {Version} is supported");
 
-            var settings = ParseServer(root["server"], baseDirectory);
+            var servers = new List<ServerSettings>();
+            if (root["servers"].Exists)
+            {
+                if (root["server"].Exists) throw Error("servers", "cannot be used together with \"server\"");
+                var array = root["servers"];
+                if (array.Kind != JsonDataKind.Array || array.Items.Count == 0) throw Error("servers", "must be a non-empty array");
+                for (var i = 0; i < array.Items.Count; i++)
+                    servers.Add(ParseServer(array.Items[i], baseDirectory, $"servers[{i}]"));
+            }
+            else
+            {
+                servers.Add(ParseServer(root["server"], baseDirectory, "server"));
+            }
+
             var stateScope = OptString(root, "stateScope", Root);
             if (stateScope != null && stateScope != "server" && stateScope != "connection")
                 throw Error("stateScope", $"\"{stateScope}\" is not valid; use \"server\" or \"connection\"");
             var failOnUnmatched = OptBool(root, "failOnUnmatched", Root) ?? false;
 
             var onConnect = ParseOptionalResponses(root, "onConnect");
-            if (onConnect != null && settings.Transport == "udp") throw Error("onConnect", "not allowed with transport \"udp\"");
+            if (onConnect != null && servers.All(server => server.Transport == "udp")) throw Error("onConnect", "not allowed with transport \"udp\"");
             var onUnmatched = ParseOptionalResponses(root, "onUnmatched");
             var rules = ParseRules(root["rules"]);
 
             return new Configuration
             {
-                Settings = settings,
+                Servers = servers,
                 StateScope = stateScope,
                 FailOnUnmatched = failOnUnmatched,
                 OnConnect = onConnect,
@@ -177,7 +217,7 @@ namespace Rony.Handlers
             if (overrides.Address != null)
             {
                 if (settings.DualMode && overrides.Address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
-                    throw new ArgumentException("The override address must be an IPv6 address because the configuration sets server.dualMode.", nameof(overrides));
+                    throw new ArgumentException("The override address must be an IPv6 address because the configuration sets " + Location(settings.Where, "dualMode") + ".", nameof(overrides));
                 settings.Address = overrides.Address;
             }
 
@@ -196,14 +236,14 @@ namespace Rony.Handlers
 
         #region Parsing
 
-        private static ServerSettings ParseServer(JsonData server, string baseDirectory)
+        private static ServerSettings ParseServer(JsonData server, string baseDirectory, string where)
         {
-            var settings = new ServerSettings();
+            var settings = new ServerSettings { Where = where };
             if (!server.Exists) return settings;
-            if (server.Kind != JsonDataKind.Object) throw Error("server", "must be an object");
-            CheckProperties(server, "server", "transport", "address", "port", "dualMode", "path", "keepAlive", "framing", "maxBufferedBytes", "tls");
+            if (server.Kind != JsonDataKind.Object) throw Error(where, "must be an object");
+            CheckProperties(server, where, "transport", "address", "port", "dualMode", "path", "keepAlive", "framing", "maxBufferedBytes", "tls");
 
-            settings.Transport = OptString(server, "transport", "server") ?? "tcp";
+            settings.Transport = OptString(server, "transport", where) ?? "tcp";
             string[] allowed;
             switch (settings.Transport)
             {
@@ -220,57 +260,58 @@ namespace Rony.Handlers
                     allowed = new[] { "path", "keepAlive", "framing", "maxBufferedBytes" };
                     break;
                 default:
-                    throw Error("server.transport", $"\"{settings.Transport}\" is not valid; use \"tcp\", \"tls\", \"udp\" or \"unix\"");
+                    throw Error(Location(where, "transport"), $"\"{settings.Transport}\" is not valid; use \"tcp\", \"tls\", \"udp\" or \"unix\"");
             }
 
             foreach (var name in server.Properties.Keys)
             {
                 if (name != "transport" && Array.IndexOf(allowed, name) < 0)
-                    throw Error("server." + name, $"not allowed with transport \"{settings.Transport}\"");
+                    throw Error(Location(where, name), $"not allowed with transport \"{settings.Transport}\"");
             }
 
             if (server["address"].Exists)
             {
-                var address = OptString(server, "address", "server");
-                if (!IPAddress.TryParse(address, out var parsed)) throw Error("server.address", $"\"{address}\" is not an IP address");
+                var address = OptString(server, "address", where);
+                if (!IPAddress.TryParse(address, out var parsed)) throw Error(Location(where, "address"), $"\"{address}\" is not an IP address");
                 settings.Address = parsed;
             }
 
-            settings.Port = OptInt(server, "port", "server", 0, 65535) ?? 0;
-            settings.DualMode = OptBool(server, "dualMode", "server") ?? false;
+            settings.Port = OptInt(server, "port", where, 0, 65535) ?? 0;
+            settings.DualMode = OptBool(server, "dualMode", where) ?? false;
             if (settings.DualMode && settings.Address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
-                throw Error("server.dualMode", "needs an IPv6 address in \"server.address\", for example \"::\"");
+                throw Error(Location(where, "dualMode"), "needs an IPv6 address in \"" + Location(where, "address") + "\", for example \"::\"");
 
-            settings.Path = OptString(server, "path", "server");
-            if (settings.Path != null && settings.Path.Length == 0) throw Error("server.path", "must not be empty");
-            settings.KeepAlive = OptBool(server, "keepAlive", "server") ?? true;
-            settings.MaxBufferedBytes = OptInt(server, "maxBufferedBytes", "server", 0, int.MaxValue) ?? DefaultMaxBufferedBytes;
-            if (server["framing"].Exists) settings.Framing = ParseFraming(server["framing"], "server.framing");
-            if (settings.Transport == "tls") ParseTls(server["tls"], settings, baseDirectory);
+            settings.Path = OptString(server, "path", where);
+            if (settings.Path != null && settings.Path.Length == 0) throw Error(Location(where, "path"), "must not be empty");
+            settings.KeepAlive = OptBool(server, "keepAlive", where) ?? true;
+            settings.MaxBufferedBytes = OptInt(server, "maxBufferedBytes", where, 0, int.MaxValue) ?? DefaultMaxBufferedBytes;
+            if (server["framing"].Exists) settings.Framing = ParseFraming(server["framing"], Location(where, "framing"));
+            if (settings.Transport == "tls") ParseTls(server["tls"], settings, baseDirectory, Location(where, "tls"));
             return settings;
         }
 
-        private static void ParseTls(JsonData tls, ServerSettings settings, string baseDirectory)
+        private static void ParseTls(JsonData tls, ServerSettings settings, string baseDirectory, string where)
         {
             if (!tls.Exists) return;
-            if (tls.Kind != JsonDataKind.Object) throw Error("server.tls", "must be an object");
-            CheckProperties(tls, "server.tls", "certificate", "password", "protocol", "requireClientCertificate");
+            if (tls.Kind != JsonDataKind.Object) throw Error(where, "must be an object");
+            CheckProperties(tls, where, "certificate", "password", "protocol", "requireClientCertificate");
 
-            var certificate = OptString(tls, "certificate", "server.tls");
-            var password = OptString(tls, "password", "server.tls");
-            if (certificate == null && password != null) throw Error("server.tls.password", "needs \"certificate\"");
+            var certificate = OptString(tls, "certificate", where);
+            var password = OptString(tls, "password", where);
+            if (certificate == null && password != null) throw Error(Location(where, "password"), "needs \"certificate\"");
             if (certificate != null)
             {
                 var path = Path.IsPathRooted(certificate)
                     ? certificate
                     : Path.Combine(baseDirectory ?? Directory.GetCurrentDirectory(), certificate);
                 path = Path.GetFullPath(path);
-                if (!File.Exists(path)) throw Error("server.tls.certificate", $"file not found: {path}");
+                if (!File.Exists(path)) throw Error(Location(where, "certificate"), $"file not found: {path}");
                 settings.CertificatePath = path;
+                settings.CertificateWhere = Location(where, "certificate");
                 settings.CertificatePassword = password;
             }
 
-            var protocol = OptString(tls, "protocol", "server.tls") ?? "none";
+            var protocol = OptString(tls, "protocol", where) ?? "none";
             switch (protocol)
             {
                 case "none":
@@ -283,10 +324,10 @@ namespace Rony.Handlers
                     settings.Protocol = Tls13;
                     break;
                 default:
-                    throw Error("server.tls.protocol", $"\"{protocol}\" is not valid; use \"none\", \"tls12\" or \"tls13\"");
+                    throw Error(Location(where, "protocol"), $"\"{protocol}\" is not valid; use \"none\", \"tls12\" or \"tls13\"");
             }
 
-            settings.RequireClientCertificate = OptBool(tls, "requireClientCertificate", "server.tls") ?? false;
+            settings.RequireClientCertificate = OptBool(tls, "requireClientCertificate", where) ?? false;
         }
 
         private static IMessageFraming ParseFraming(JsonData framing, string where)
@@ -521,7 +562,7 @@ namespace Rony.Handlers
 
         #region Building
 
-        private static MockServer CreateServer(ServerSettings settings)
+        private static MockServer CreateServer(ServerSettings settings, RequestHandler mock, StrongBox<int> ids)
         {
             X509Certificate2 certificate = null;
             try
@@ -540,7 +581,7 @@ namespace Rony.Handlers
                     case "tls":
                         certificate = settings.CertificatePath == null
                             ? TestCertificate.CreateSelfSigned()
-                            : LoadCertificate(settings.CertificatePath, settings.CertificatePassword);
+                            : LoadCertificate(settings.CertificatePath, settings.CertificatePassword, settings.CertificateWhere);
                         listener = new TcpServerSsl(settings.Address, settings.Port, certificate, settings.Protocol)
                         {
                             DualMode = settings.DualMode,
@@ -564,7 +605,7 @@ namespace Rony.Handlers
                 MockServer server;
                 try
                 {
-                    server = new MockServer(listener);
+                    server = new MockServer(listener, mock, ids);
                 }
                 catch
                 {
@@ -582,38 +623,38 @@ namespace Rony.Handlers
             }
         }
 
-        private static X509Certificate2 LoadCertificate(string path, string password)
+        private static X509Certificate2 LoadCertificate(string path, string password, string where)
         {
             X509Certificate2 certificate;
             try
             {
-                certificate = new X509Certificate2(ReadCertificateFile(path), password);
+                certificate = new X509Certificate2(ReadCertificateFile(path, where), password);
             }
             catch (Exception exception) when (exception is CryptographicException || exception is IOException || exception is UnauthorizedAccessException)
             {
-                throw Error("server.tls.certificate", $"cannot load the certificate {Path.GetFullPath(path)}: {exception.Message}");
+                throw Error(where, $"cannot load the certificate {Path.GetFullPath(path)}: {exception.Message}");
             }
 
             if (!certificate.HasPrivateKey)
             {
                 certificate.Dispose();
-                throw Error("server.tls.certificate", $"the certificate {path} has no private key");
+                throw Error(where, $"the certificate {path} has no private key");
             }
             return certificate;
         }
 
         /// <summary>Reads a certificate file that is a regular file of at most 1 MiB; never reads more than 1 MiB + 1 byte.</summary>
-        private static byte[] ReadCertificateFile(string path)
+        private static byte[] ReadCertificateFile(string path, string where)
         {
             var full = Path.GetFullPath(path);
             var info = new FileInfo(full);
             if (!info.Exists || (info.Attributes & (FileAttributes.Directory | FileAttributes.Device)) != 0)
-                throw Error("server.tls.certificate", $"{full}: not a regular file");
+                throw Error(where, $"{full}: not a regular file");
             // A pipe, device or socket reports length 0, and opening a pipe would block until something writes to it.
             if (info.Length == 0)
-                throw Error("server.tls.certificate", $"{full}: empty or not a regular file");
+                throw Error(where, $"{full}: empty or not a regular file");
             if (info.Length > MaxCertificateBytes)
-                throw Error("server.tls.certificate", $"{full}: larger than 1 MiB");
+                throw Error(where, $"{full}: larger than 1 MiB");
 
             // The file can grow after the check, so the read itself is bounded too.
             using (var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -624,7 +665,7 @@ namespace Rony.Handlers
                 while (content.Length <= MaxCertificateBytes && (read = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, MaxCertificateBytes + 1 - content.Length))) > 0)
                     content.Write(buffer, 0, read);
                 if (content.Length > MaxCertificateBytes)
-                    throw Error("server.tls.certificate", $"{full}: larger than 1 MiB");
+                    throw Error(where, $"{full}: larger than 1 MiB");
                 return content.ToArray();
             }
         }
