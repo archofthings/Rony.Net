@@ -1,5 +1,10 @@
 {
   "model": "claude-opus-5-5",
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
   "env": {
     "DOTNET_ROLL_FORWARD": "Major",
     "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
@@ -31,7 +36,9 @@
       "Bash(gh repo view*)",
       "Bash(gh auth status*)",
       "Bash(git show*)",
-      "Bash(git fetch*)"
+      "Bash(git fetch*)",
+      "Bash(git commit*)",
+      "Bash(git push*)"
     ],
     "ask": [
       "Bash(gh pr create*)",
@@ -49,8 +56,6 @@
       "Bash(gh workflow run*)"
     ],
     "deny": [
-      "Bash(git commit*)",
-      "Bash(git push*)",
       "Bash(git tag*)",
       "Bash(dotnet nuget push*)",
       "Bash(dotnet nuget delete*)",
