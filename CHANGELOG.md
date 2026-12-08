@@ -17,6 +17,8 @@ No breaking changes.
 - `Recording.ToConfigurationJson(framing)` turns a recording into a configuration file with the rules `MockServer.Replay` would add
   (one rule per request, `replies` for several recorded replies, `disconnect`, `onConnect`), to edit by hand; recorded times are not
   converted. `rony convert <recording.json> [--out <config.json>]` does the same from the command line.
+- Configuration files: a response with `"template": true` fills placeholders in its text `reply`: `{{now}}`, `{{now:FORMAT}}`,
+  `{{unixMs}}`, `{{counter}}`, `{{random:MIN:MAX}}`, `{{guid}}`, `{{request}}`, `{{requestHex}}` (`{{{{` is a literal `{{`).
 
 ## 1.5.0
 

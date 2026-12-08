@@ -12,7 +12,7 @@ Related items are grouped so that each version has one theme. The version number
 
 | Version | Theme | Items |
 |---|---|---|
-| 1.6.0 | Files and proxying: say more in a file, mock only a part | 22, 29, 35 (in this order; 21, 23 and 24 are done) |
+| 1.6.0 | Files and proxying: say more in a file, mock only a part | 22, 29 (in this order; 21, 23, 24 and 35 are done) |
 | 1.7.0 | Network conditions: resilience testing | 30, 31 |
 | 1.8.0 | Binary, long-lived and well-known protocols | 26, 27, 36, 33 |
 | any time | Small and independent | 37, 38, 39 |
@@ -35,9 +35,6 @@ What a file can say, and mocking only a part of a real service.
 - **29. Learn mode: record on the first miss.** With pass-through (`ForwardTo`) an unmatched request is forwarded once and
   its answer is kept as a rule, so the next identical request is answered without the real server; the learned rules
   can be saved as a configuration file (`Recording.ToConfigurationJson`). What mountebank calls `proxyOnce`.
-- **35. Reply templating in configuration files:** today a text `reply` only takes capture groups (`$1`, `${name}`).
-  Add values a file cannot compute: the current time, a counter, a random number or id, and bytes of the request.
-  Covers most of what item 32 is for.
 
 ## 1.7.0: network conditions
 
@@ -82,7 +79,7 @@ them on the whole server, switchable in the middle of a test.
   feature set and the same limits (no TLS, no RST).
 - **32. Replies from a data file:** a rule looks a captured value up in a CSV or JSON file and uses the row in its reply
   (`"lookup"` in a file, a small API in code), so one rule answers for many accounts, devices or products. In code a
-  `Receive(...)` function does it already; item 35 covers most file cases.
+  `Receive(...)` function does it already; reply templates (`"template": true`) cover most file cases.
 - **40. A scripted mock client:** the reverse role, connecting to a server under test and playing a conversation, with
   the same matching and assertions. Opens the library to people who test TCP servers.
 

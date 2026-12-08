@@ -186,6 +186,7 @@ A response is a set of these properties, used inline in a rule, in `onConnect` a
 | `forwardTo` | an object `{ "host": "...", "port": 1-65535, "tls": false }` that passes the request to a real server and relays its answer (`tls` is optional; default certificate validation) | `ForwardTo(...)` |
 | `afterMs` | wait this many milliseconds (whole number, zero or more) before the response | `After(...)` |
 | `goTo` | move the [scenario](Stateful-Scenarios) to this state once the response is used | `GoTo(...)` |
+| `template` | `true` makes a text `reply` a [template](#templates) | `Receive(func)` |
 
 A response needs one of `reply`, `disconnect`, `reset`, `noReply` or `forwardTo`. `reply` and `noReply` exclude each other, as do
 `disconnect` and `reset`, and `noReply` cannot be combined with `disconnect` or `reset`. `forwardTo` excludes all four; `afterMs`
@@ -194,6 +195,35 @@ and `goTo` combine with it.
 ```json
 { "version": 1, "rules": [ { "request": "PING", "reply": "PONG" } ],
   "onUnmatched": { "forwardTo": { "host": "127.0.0.1", "port": 5432 } } }
+```
+
+### Templates
+With `"template": true` a text `reply` can contain values the file cannot compute otherwise. Without it (or with `false`) `{{` is
+plain text.
+
+| Placeholder | Value |
+|---|---|
+| `{{now}}` | current UTC time, ISO 8601 with milliseconds (`yyyy-MM-ddTHH:mm:ss.fffZ`) |
+| `{{now:FORMAT}}` | current UTC time in a .NET custom format, for example `{{now:HHmmss}}` |
+| `{{unixMs}}` | Unix time in milliseconds |
+| `{{counter}}` | how often this response has been used, from 1 (one counter per response, not per connection) |
+| `{{random:MIN:MAX}}` | a random integer, both ends included |
+| `{{guid}}` | a new GUID (`D` format) |
+| `{{request}}` | the request text (UTF-8) |
+| `{{requestHex}}` | the request bytes as upper-case hex |
+| `{{{{` | a literal `{{` |
+
+Capture groups (`$1`, `${name}`, `$0`) of a `match` rule work in the template too; they and the placeholders are filled in one
+pass, so a request containing `{{now}}` is not expanded. The `now` format may contain `:` but not `}}` (a placeholder ends at the first `}}`). The `counter` restarts when the rules are reloaded. A mistake (unknown placeholder, `{{` without `}}`, `random` with MIN above
+MAX or no integers, an invalid `now` format, `template` without a text `reply`) is an error when the file is loaded.
+
+```json
+{
+  "version": 1,
+  "rules": [
+    { "match": "^ORDER (\\w+)$", "template": true, "reply": "ORDER $1 #{{counter}} id={{random:1000:9999}} at {{now:yyyy-MM-dd}}" }
+  ]
+}
 ```
 
 ### Sequences
