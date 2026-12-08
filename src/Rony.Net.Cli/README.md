@@ -13,9 +13,10 @@ rony run mock.json --watch          # reload the rules when the file changes; op
 rony validate mock.json             # check the file without starting anything or opening a socket
 rony record --target api.test:5000 --out login.json --delimiter "\n"   # record a real server through a proxy
 rony replay login.json --delimiter "\n"                                # serve the recording as a mock
+rony convert login.json --delimiter "\n" --out mock.json               # turn the recording into a configuration file to edit
 ```
 
-Other options: `--quiet` (no log lines), `--force` (overwrite `--out`), `--target-insecure` (accept any certificate of the target), and the framings `--delimiter <text>`, `--length-prefix <1|2|4>`, `--stx-etx` for `record` and `replay`. `rony <command> --help` lists them all.
+Other options: `--quiet` (no log lines), `--force` (overwrite `--out`, also for `convert`), `--target-insecure` (accept any certificate of the target), and the framings `--delimiter <text>`, `--length-prefix <1|2|4>`, `--stx-etx` for `record`, `replay` and `convert`. `rony <command> --help` lists them all.
 
 Typical uses (walk-throughs in the wiki):
 - **Stand in for a service during development:** write a JSON file, `rony run mock.json`, point your application at the printed port and try it with `nc`.

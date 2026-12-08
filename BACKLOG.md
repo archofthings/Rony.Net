@@ -12,14 +12,14 @@ Related items are grouped so that each version has one theme. The version number
 
 | Version | Theme | Items |
 |---|---|---|
-| 1.6.0 | Files and proxying: say more in a file, mock only a part | 22, 24, 29, 35 (in this order; 21 and 23 are done) |
+| 1.6.0 | Files and proxying: say more in a file, mock only a part | 22, 29, 35 (in this order; 21, 23 and 24 are done) |
 | 1.7.0 | Network conditions: resilience testing | 30, 31 |
 | 1.8.0 | Binary, long-lived and well-known protocols | 26, 27, 36, 33 |
 | any time | Small and independent | 37, 38, 39 |
 | later | Waiting for a request | 25, 28, 32, 40 |
 
 1.6.0, 1.7.0 and 1.8.0 do not depend on each other and can swap; items 29 and 31 build on the pass-through
-(`ForwardTo`, done in 1.6.0). Within 1.6.0, item 24 comes before 29. Item 36 comes before the SMTP recipe of item 33.
+(`ForwardTo`, done in 1.6.0). Item 36 comes before the SMTP recipe of item 33.
 
 Items 29 to 34 come from a look at what comparable tools offer (mountebank, Toxiproxy, MockServer's TCP chaos profile,
 Mockly) in October 2026; they are the features those tools have for raw TCP that Rony.Net lacks. Items 35 to 40 and
@@ -32,11 +32,9 @@ What a file can say, and mocking only a part of a real service.
 
 - **22. Faults in configuration files:** truncated, corrupted, chunked and throttled responses, and failing TLS
   handshakes, which today need code.
-- **24. Recording to configuration file:** `rony convert <recording.json>` and an API for it, so a recording becomes an
-  editable configuration instead of being rewritten by hand.
 - **29. Learn mode: record on the first miss.** With pass-through (`ForwardTo`) an unmatched request is forwarded once and
   its answer is kept as a rule, so the next identical request is answered without the real server; the learned rules
-  can be saved as a configuration file (item 24). What mountebank calls `proxyOnce`.
+  can be saved as a configuration file (`Recording.ToConfigurationJson`). What mountebank calls `proxyOnce`.
 - **35. Reply templating in configuration files:** today a text `reply` only takes capture groups (`$1`, `${name}`).
   Add values a file cannot compute: the current time, a counter, a random number or id, and bytes of the request.
   Covers most of what item 32 is for.

@@ -798,6 +798,28 @@ namespace Rony.Cli.Tests
         }
 
         [Fact]
+        public async Task Convert_Should_Write_A_Configuration_To_A_File_Or_To_The_Output()
+        {
+            using var directory = new TempDirectory();
+            var recording = directory.Write("login.json", "{\"version\":1,\"connections\":[{\"messages\":[{\"from\":\"client\",\"text\":\"PING\"},{\"from\":\"server\",\"text\":\"PONG\"}]}]}");
+            var file = Path.Combine(directory.Path, "mock.json");
+
+            var toOutput = new LineWriter();
+            Assert.Equal(0, await CliApp.RunAsync(new[] { "convert", recording, "--delimiter=\\n" }, toOutput, new LineWriter(), CancellationToken.None));
+            Assert.Equal(0, await CliApp.RunAsync(new[] { "convert", recording, "--out", file }, new LineWriter(), new LineWriter(), CancellationToken.None));
+
+            Assert.Contains("\"framing\": { \"type\": \"delimiter\", \"delimiter\": \"\\n\" }", toOutput.Text);
+            Assert.Contains("{ \"request\": \"PING\", \"reply\": \"PONG\" }", File.ReadAllText(file));
+            Rony.Net.MockServer.ValidateFile(file);
+            Assert.Empty(Directory.GetFiles(directory.Path, "*.tmp"));
+
+            // an existing --out is not overwritten without --force
+            var error = new LineWriter();
+            Assert.Equal(2, await CliApp.RunAsync(new[] { "convert", recording, "--out", file }, new LineWriter(), error, CancellationToken.None));
+            Assert.Contains("--force", error.Text);
+        }
+
+        [Fact]
         public async Task Record_Should_Save_A_Recording_That_Replay_Serves()
         {
             using var directory = new TempDirectory();
@@ -871,6 +893,8 @@ namespace Rony.Cli.Tests
         [InlineData("record", "--target", "::1", "--out", "x.json")]
         [InlineData("record", "--target", "[::1]", "--out", "x.json")]
         [InlineData("record", "--target", "[::1", "--out", "x.json")]
+        [InlineData("convert")]
+        [InlineData("convert", "a.json", "--delimiter", "x", "--stx-etx")]
         [InlineData("record", "--target", "h:1", "--out", "x.json", "--target-insecure")]
         public async Task Usage_Errors_Should_Exit_With_2_And_Print_The_Usage(params string[] args)
         {

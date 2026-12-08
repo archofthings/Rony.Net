@@ -14,6 +14,9 @@ No breaking changes.
   and the request journal (for example the TCP and the UDP port of one device). `MockServerSet.FromFile` / `FromJson` create them,
   `rony run` serves them all (one `Listening on` line each, log lines prefixed with transport and port). `--port` is not allowed with
   several servers. `MockServer.FromFile` still takes a file with one server.
+- `Recording.ToConfigurationJson(framing)` turns a recording into a configuration file with the rules `MockServer.Replay` would add
+  (one rule per request, `replies` for several recorded replies, `disconnect`, `onConnect`), to edit by hand; recorded times are not
+  converted. `rony convert <recording.json> [--out <config.json>]` does the same from the command line.
 
 ## 1.5.0
 

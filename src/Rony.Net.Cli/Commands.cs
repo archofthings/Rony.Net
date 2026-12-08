@@ -18,7 +18,7 @@ using System.Threading.Tasks;
 
 namespace Rony.Cli
 {
-    /// <summary>The four commands.</summary>
+    /// <summary>The five commands.</summary>
     internal static class Commands
     {
         private static readonly HashSet<string> NoValues = new HashSet<string>();
@@ -206,7 +206,7 @@ namespace Rony.Cli
                     return 0;
                 }
 
-                Save(proxy.Recording, outPath);
+                Save(proxy.Recording.ToJson(), outPath);
                 saved = true;
                 var count = proxy.Recording.Connections.Count;
                 sink.WriteLine($"Saved {count} connection{(count == 1 ? "" : "s")} to {outPath}");
@@ -218,6 +218,37 @@ namespace Rony.Cli
                 if (created && !saved) TryDelete(outPath);
             }
 
+            return 0;
+        }
+
+        public static int Convert(string[] args, Sink sink)
+        {
+            var line = CommandLine.Parse(args, new HashSet<string>(FramingValues) { "out" }, new HashSet<string> { "stx-etx", "force" });
+            var path = line.SinglePositional("the recording file");
+            // Without a framing option the file gets no server section.
+            var framing = line.Has("delimiter", out _) || line.Has("length-prefix", out _) || line.Has("stx-etx") ? line.Framing() : null;
+            var hasOut = line.Has("out", out var outPath);
+            if (hasOut && File.Exists(outPath) && !line.Has("force"))
+                throw new InputException($"{outPath} already exists; use --force to overwrite it.");
+
+            string json;
+            try
+            {
+                json = Recording.Load(path).ToConfigurationJson(framing);
+            }
+            catch (Exception exception) when (exception is FormatException || exception is IOException || exception is UnauthorizedAccessException || exception is ArgumentException)
+            {
+                throw new InputException($"{path}: {exception.Message}");
+            }
+
+            if (!hasOut)
+            {
+                sink.WriteLine(json);
+                return 0;
+            }
+
+            Save(json, outPath);
+            sink.WriteLine($"Wrote {outPath}");
             return 0;
         }
 
@@ -412,9 +443,9 @@ namespace Rony.Cli
         /// Saves to a new file with a random name next to <paramref name="outPath"/> and moves it over the target, so a failed save
         /// never destroys an existing file and a file or symlink at a predictable name is never followed.
         /// </summary>
-        private static void Save(Recording recording, string outPath)
+        private static void Save(string text, string outPath)
         {
-            var bytes = new UTF8Encoding(false).GetBytes(recording.ToJson());
+            var bytes = new UTF8Encoding(false).GetBytes(text);
             var suffix = new byte[4];
             using (var random = RandomNumberGenerator.Create())
                 random.GetBytes(suffix);
