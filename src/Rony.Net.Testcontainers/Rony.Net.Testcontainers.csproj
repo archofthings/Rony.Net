@@ -5,7 +5,7 @@
     <Description>Testcontainers module for Rony.Net: starts the rony tool in a Docker container from a configuration file and reads the received requests and the scenario state through its control endpoint.</Description>
     <PackageProjectUrl>https://github.com/archofthings/Rony.Net/wiki/Standalone-Server#from-a-net-test-with-testcontainers</PackageProjectUrl>
     <PackageTags>mock;mock-server;tcp;testing;testcontainers;docker;rony</PackageTags>
-    <PackageReleaseNotes>New in Rony.Net 1.5.0. See https://github.com/archofthings/Rony.Net/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>Released together with Rony.Net 1.6.0; no changes of its own. See https://github.com/archofthings/Rony.Net/blob/main/CHANGELOG.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

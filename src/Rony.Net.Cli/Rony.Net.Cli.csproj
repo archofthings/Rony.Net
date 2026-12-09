@@ -12,7 +12,7 @@
     <Description>The rony command-line tool for Rony.Net: run a TCP, TLS, UDP or Unix socket mock server from a JSON file, validate it, record the traffic to a real server through a proxy and replay a recording. Also published as the Docker image ghcr.io/archofthings/rony.</Description>
     <PackageProjectUrl>https://github.com/archofthings/Rony.Net/wiki/Standalone-Server</PackageProjectUrl>
     <PackageTags>mock;mock-server;tcp;udp;socket;testing;cli;dotnet-tool;rony</PackageTags>
-    <PackageReleaseNotes>run --port/--address/--watch, --journal and --keep, a control endpoint (--control, --control-address), a published Docker image, and fixes for record and for Unix socket paths. See https://github.com/archofthings/Rony.Net/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>Several servers in one file for run and validate, rony convert (recording to configuration file), and forwardTo and reply templates in configuration files. See https://github.com/archofthings/Rony.Net/blob/main/CHANGELOG.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

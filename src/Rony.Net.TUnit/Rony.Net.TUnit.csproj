@@ -7,7 +7,7 @@
     <Description>TUnit integration for Rony.Net: a MockServerTest base class that starts a mock server for every test and writes its log to the test output, and a LogToTestContext() extension.</Description>
     <PackageProjectUrl>https://github.com/archofthings/Rony.Net/wiki/Test-Framework-Integration</PackageProjectUrl>
     <PackageTags>mock;mock-server;tcp;udp;socket;testing;tunit;rony</PackageTags>
-    <PackageReleaseNotes>First released with Rony.Net 1.6.0. See https://github.com/archofthings/Rony.Net/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>New in Rony.Net 1.6.0: MockServerTest and LogToTestContext for TUnit. See https://github.com/archofthings/Rony.Net/blob/main/CHANGELOG.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>
