@@ -38,13 +38,13 @@
       "Bash(git show*)",
       "Bash(git fetch*)",
       "Bash(git commit*)",
-      "Bash(git push*)"
-    ],
-    "ask": [
+      "Bash(git push*)",
       "Bash(gh pr create*)",
       "Bash(gh pr edit*)",
       "Bash(gh pr merge*)",
-      "Bash(gh pr close*)",
+      "Bash(gh pr close*)"
+    ],
+    "ask": [
       "Bash(gh pr comment*)",
       "Bash(gh pr review*)",
       "Bash(gh release create*)",
