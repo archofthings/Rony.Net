@@ -20,7 +20,7 @@
   <!-- Turns off only the "VSTest target not supported on .NET 10 SDK" error of Microsoft.Testing.Platform, so the root
        "dotnet test" (VSTest mode, for the other test projects) still runs these tests through MTP's VSTest override.
        It depends on MTP's internal target _MTPBeforeVSTest; ci.yml runs the tests with "dotnet run" too, so a silent skip fails CI. -->
-  <Target Name="SkipTUnitInVSTest" BeforeTargets="_MTPBeforeVSTest">
+  <Target Name="SkipTUnitInVSTest" BeforeTargets="_MTPBeforeVSTest" DependsOnTargets="Build">
     <PropertyGroup>
       <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
     </PropertyGroup>
