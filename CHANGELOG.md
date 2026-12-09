@@ -2,7 +2,7 @@
 
 Full documentation: [Rony.Net wiki](https://github.com/archofthings/Rony.Net/wiki).
 
-## 1.6.0 (unreleased)
+## 1.6.0
 
 No breaking changes.
 
@@ -21,6 +21,9 @@ No breaking changes.
   `{{unixMs}}`, `{{counter}}`, `{{random:MIN:MAX}}`, `{{guid}}`, `{{request}}`, `{{requestHex}}` (`{{{{` is a literal `{{`).
 - New package `Rony.Net.TUnit` ([TUnit](https://tunit.dev) 1.x from 1.0.0, .NET 8 and later): a `MockServerTest` base class that gives every test its own
   started mock server with its log in the test output, and the `server.LogToTestContext()` extension.
+
+### Changed
+- The Docker image runs the `rony` tool on the .NET 11 runtime (it was .NET 10), because .NET 8 left support in November 2026.
 
 ## 1.5.0
 

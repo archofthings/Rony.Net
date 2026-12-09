@@ -1,7 +1,7 @@
 # Backlog
 
-Proposed work for Rony.Net after 1.5.0. Nothing here is started or promised. The numbers are the ones used in the
-1.1 planning, so they have gaps (1–5, 12 and 14 shipped in 1.1.0; 6, 7, 8 and 16 in 1.2.0; 9 and 13 in 1.3.0; 10, 11 and 15 in 1.4.0; 17 to 20, 34 and the improvements I2 to I10 in 1.5.0; see `CHANGELOG.md`).
+Proposed work for Rony.Net after 1.6.0. Nothing here is started or promised. The numbers are the ones used in the
+1.1 planning, so they have gaps (1–5, 12 and 14 shipped in 1.1.0; 6, 7, 8 and 16 in 1.2.0; 9 and 13 in 1.3.0; 10, 11 and 15 in 1.4.0; 17 to 20, 34 and the improvements I2 to I10 in 1.5.0; 21, 23, 24, 35 and 37 in 1.6.0; see `CHANGELOG.md`).
 
 To start an item: `/new-feature <item>` gives the checklist. When an item ships, remove it here and describe it in
 `CHANGELOG.md`. An improvement that is fixed is also removed from `docs/wiki/Known-Issues.md`.
@@ -12,13 +12,13 @@ Related items are grouped so that each version has one theme. The version number
 
 | Version | Theme | Items |
 |---|---|---|
-| 1.6.0 | Files and proxying: say more in a file, mock only a part | 22, 29 (in this order; 21, 23, 24 and 35 are done) |
-| 1.7.0 | Network conditions: resilience testing | 30, 31 |
-| 1.8.0 | Binary, long-lived and well-known protocols | 26, 27, 36, 33 |
-| any time | Small and independent | 38, 39 (37 is done) |
+| 1.7.0 | Files and proxying: say more in a file, mock only a part | 22, 29 (in this order) |
+| 1.8.0 | Network conditions: resilience testing | 30, 31 |
+| 1.9.0 | Binary, long-lived and well-known protocols | 26, 27, 36, 33 |
+| any time | Small and independent | 38, 39 |
 | later | Waiting for a request | 25, 28, 32, 40 |
 
-1.6.0, 1.7.0 and 1.8.0 do not depend on each other and can swap; items 29 and 31 build on the pass-through
+1.7.0, 1.8.0 and 1.9.0 do not depend on each other and can swap; items 29 and 31 build on the pass-through
 (`ForwardTo`, done in 1.6.0). Item 36 comes before the SMTP recipe of item 33.
 
 Items 29 to 34 come from a look at what comparable tools offer (mountebank, Toxiproxy, MockServer's TCP chaos profile,
@@ -26,7 +26,7 @@ Mockly) in October 2026; they are the features those tools have for raw TCP that
 the order come from a second look in December 2026 (WireMock, MockServer, Mockoon, mockd); the repository had no open
 issues then, so the order is a judgement, not measured demand.
 
-## 1.6.0: files and proxying
+## 1.7.0: files and proxying
 
 What a file can say, and mocking only a part of a real service.
 
@@ -36,7 +36,7 @@ What a file can say, and mocking only a part of a real service.
   its answer is kept as a rule, so the next identical request is answered without the real server; the learned rules
   can be saved as a configuration file (`Recording.ToConfigurationJson`). What mountebank calls `proxyOnce`.
 
-## 1.7.0: network conditions
+## 1.8.0: network conditions
 
 Today faults belong to a rule (`After`, `InChunks`, `Throttled`, `Truncated`, `ResetConnection`). Resilience tests want
 them on the whole server, switchable in the middle of a test.
@@ -51,7 +51,7 @@ them on the whole server, switchable in the middle of a test.
   in-process alternative to Toxiproxy for .NET tests, and `rony proxy` for everything else. Builds on the pass-through
   (`ForwardTo`, `src/Rony/Listeners/PassThrough.cs`).
 
-## 1.8.0: binary, long-lived and well-known protocols
+## 1.9.0: binary, long-lived and well-known protocols
 
 - **26. Byte patterns:** matching with wildcards and masks, such as `Send(BytePattern.Parse("02 ?? ?? 10 *"))`, and replies
   that copy bytes from the request (echo a sequence number); also in configuration files. Binary protocols need a
