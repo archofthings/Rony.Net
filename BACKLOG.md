@@ -15,7 +15,7 @@ Related items are grouped so that each version has one theme. The version number
 | 1.6.0 | Files and proxying: say more in a file, mock only a part | 22, 29 (in this order; 21, 23, 24 and 35 are done) |
 | 1.7.0 | Network conditions: resilience testing | 30, 31 |
 | 1.8.0 | Binary, long-lived and well-known protocols | 26, 27, 36, 33 |
-| any time | Small and independent | 37, 38, 39 |
+| any time | Small and independent | 38, 39 (37 is done) |
 | later | Waiting for a request | 25, 28, 32, 40 |
 
 1.6.0, 1.7.0 and 1.8.0 do not depend on each other and can swap; items 29 and 31 build on the pass-through
@@ -66,7 +66,6 @@ them on the whole server, switchable in the middle of a test.
 
 ## Any time: small and independent
 
-- **37. `Rony.Net.TUnit`:** the `MockServerTest` base class and `LogTo(...)` for TUnit, as for the other frameworks.
 - **38. `Rony.Net.Aspire`:** `builder.AddRony(...)` runs the `rony` image as an Aspire resource.
 - **39. `rony mcp`:** an MCP server on top of the control endpoint, so a coding agent can load rules, read the
   requests and switch the state. MockServer, Mockoon, WireMock and mockd have one.

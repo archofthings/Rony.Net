@@ -1,6 +1,6 @@
 # Test Framework Integration
 
-Rony.Net works with any test framework. Four small packages remove the setup code:
+Rony.Net works with any test framework. Five small packages remove the setup code:
 
 | Package | Framework | Gives you |
 |---|---|---|
@@ -8,9 +8,10 @@ Rony.Net works with any test framework. Four small packages remove the setup cod
 | `Rony.Net.Xunit.v3` | xUnit v3 | The same, for xUnit v3's `Xunit.ITestOutputHelper` |
 | `Rony.Net.NUnit` | NUnit 3.14 and later | `MockServerTest` base class, `server.LogToTestContext()` |
 | `Rony.Net.MSTest` | MSTest 4 | `MockServerTest` base class, `server.LogTo(TestContext)` |
+| `Rony.Net.TUnit` | TUnit 1.x from 1.0.0 (.NET 8 and later) | `MockServerTest` base class, `server.LogToTestContext()` |
 
 ```console
-dotnet add package Rony.Net.Xunit     # or Rony.Net.Xunit.v3, Rony.Net.NUnit, or Rony.Net.MSTest
+dotnet add package Rony.Net.Xunit     # or Rony.Net.Xunit.v3, Rony.Net.NUnit, Rony.Net.MSTest, or Rony.Net.TUnit
 ```
 
 **Which xUnit package?** Use `Rony.Net.Xunit` with xUnit v2 (`xunit` 2.x) and `Rony.Net.Xunit.v3` with xUnit v3
@@ -101,6 +102,27 @@ public class PingTests : MockServerTest
 `Rony.Net.MSTest` needs MSTest 4, which moved `TestContext` to a different assembly. On MSTest 3, use `Rony.Net` on its own with
 `server.Log = line => TestContext.WriteLine("{0}", line);`.
 
+**TUnit**
+```csharp
+using Rony.Net;
+using Rony.Net.TUnit;
+using TUnit.Core;
+
+public class PingTests : MockServerTest
+{
+    [Test]
+    public async Task Client_gets_pong()
+    {
+        Server.Mock.Send("PING").Receive("PONG");
+
+        // ... run the code under test against 127.0.0.1:Server.Port ...
+
+        Server.Should().HaveReceived("PING", Times.Once());
+    }
+}
+```
+TUnit creates a new instance of the test class for every test, and `MockServerTest` disposes the server when the test ends (through `ITestEndEventReceiver`, so a strict-mode failure fails the test). A derived class with its own clean-up overrides `Dispose(bool)` and calls the base.
+
 ## Choosing the transport and strict mode
 ```csharp
 public class LineProtocolTests : MockServerTest
@@ -138,8 +160,10 @@ public SharedServerWithLogTests(MockServerFixture fixture, ITestOutputHelper out
 ```csharp
 server.LogToTestContext();   // NUnit: call it inside the test or its [SetUp]
 server.LogTo(TestContext);   // MSTest
+server.LogToTestContext();   // TUnit: call it inside the test or its [Before(HookType.Test)] hook
 ```
 
 Runnable code: [`TestFrameworkSamples.cs`](https://github.com/archofthings/Rony.Net/blob/main/samples/Rony.Samples/TestFrameworkSamples.cs),
-and the [NUnit](https://github.com/archofthings/Rony.Net/tree/main/tests/Rony.Net.NUnit.Tests) and
-[MSTest](https://github.com/archofthings/Rony.Net/tree/main/tests/Rony.Net.MSTest.Tests) tests.
+and the [NUnit](https://github.com/archofthings/Rony.Net/tree/main/tests/Rony.Net.NUnit.Tests),
+[MSTest](https://github.com/archofthings/Rony.Net/tree/main/tests/Rony.Net.MSTest.Tests) and
+[TUnit](https://github.com/archofthings/Rony.Net/tree/main/tests/Rony.Net.TUnit.Tests) tests.

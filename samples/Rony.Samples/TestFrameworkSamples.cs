@@ -7,7 +7,7 @@ using Xunit.Abstractions;
 
 namespace Rony.Samples;
 
-// Wiki: Test-Framework-Integration (the NUnit and MSTest versions are tested in tests/Rony.Net.NUnit.Tests and tests/Rony.Net.MSTest.Tests)
+// Wiki: Test-Framework-Integration (the NUnit, MSTest and TUnit versions are tested in tests/Rony.Net.NUnit.Tests, tests/Rony.Net.MSTest.Tests and tests/Rony.Net.TUnit.Tests)
 public class XunitBaseClassSamples : MockServerTest
 {
     public XunitBaseClassSamples(ITestOutputHelper output) : base(output)

@@ -3,7 +3,8 @@
 ## Project
 - Repo: `archofthings/Rony.Net` (remote `origin`), default branch `main`.
 - Packages on nuget.org: `Rony.Net` (core), `Rony.Net.Xunit`, `Rony.Net.Xunit.v3`, `Rony.Net.NUnit`, `Rony.Net.MSTest`,
-  `Rony.Net.Cli` (the `rony` dotnet tool, `net8.0` only), `Rony.Net.Testcontainers` (from 1.5.0). All share
+  `Rony.Net.Cli` (the `rony` dotnet tool, `net8.0` only), `Rony.Net.Testcontainers` (from 1.5.0),
+  `Rony.Net.TUnit` (from 1.6.0, `net8.0` only; its tests run on Microsoft.Testing.Platform). All share
   the one `<Version>` in `Directory.Build.props`; a project file never sets its own.
 - `global.json` asks for the .NET 8 SDK or any newer one.
 - Open work: `BACKLOG.md` (proposed features and follow-ups; update it when an item is finished or added).
@@ -47,7 +48,7 @@ Go straight to the right file and its test. Paths are relative to `src/Rony/`; u
 | `Listeners/UnixSocketServer.cs` | Unix domain socket listener on top of `TcpServerBase` (no TLS, no RST) | functional `EndpointTests.cs` |
 | `TestCertificate.cs`, `Interfaces/ITlsListener.cs`, `Models/TlsConnectionInfo.cs` | Self-signed test certificates; TLS details per connection (`connection.Tls`), mutual TLS lives in `TcpServerSsl.cs` | `TestCertificateTests.cs`, functional `TlsExtrasTests.cs` |
 | `Handlers/MockConfiguration.cs` | `MockServer.FromJson` / `FromFile`: JSON configuration file (format version 1) turned into a listener and rules | `Handler/MockConfigurationTests.cs`, functional `MockConfigurationTests.cs` |
-| `../Rony.Net.{Xunit,NUnit,MSTest}/` | `MockServerTest` base class and `LogTo(...)` / `LogToTestContext()` per framework | `tests/Rony.Net.*.Tests/` |
+| `../Rony.Net.{Xunit,Xunit.v3,NUnit,MSTest,TUnit}/` | `MockServerTest` base class and `LogTo(...)` / `LogToTestContext()` per framework | `tests/Rony.Net.*.Tests/` |
 | `../Rony.Net.Testcontainers/` | `RonyBuilder` / `RonyContainer`: starts the `rony` image from a test and talks to its control endpoint. Depends on one exact minimum of `Testcontainers` (its builder API changes between minor versions), the version the tests use | `tests/Rony.Net.Testcontainers.Tests/` (the container test runs only in the CI `docker` job, with `RONY_TEST_IMAGE`) |
 | `../Rony.Net.Cli/` | The `rony` tool: `run`, `validate`, `record`, `replay`; hand-written argument parsing, no dependencies. Root `Dockerfile` runs it | `tests/Rony.Net.Cli.Tests/` |
 
@@ -95,7 +96,7 @@ abstractions; unrelated issues are reported, not fixed. Adapted from the Karpath
   interface (as `IConnectionListener` did), not into `IListener` or `IMessageFraming`.
 - Every new public member gets an XML doc comment.
 - The core package has no dependencies; don't add any. The framework packages depend only on their test framework,
-  at the lowest supported version (xUnit v2 `xunit.abstractions`, NUnit 3.14, MSTest 4.0).
+  at the lowest supported version (xUnit v2 `xunit.abstractions`, NUnit 3.14, MSTest 4.0, TUnit.Core 1.0.0).
 - Thread safety: listeners call into `RequestHandler` from several connections at once. Shared state is locked or
   uses concurrent collections; writes to one connection stay serialized.
 - Exceptions from user callbacks (`Receive(...)` functions, predicates, `Log`) never crash a listener.

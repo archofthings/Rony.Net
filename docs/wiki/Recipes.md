@@ -147,7 +147,7 @@ Some points to note:
 - Short timeouts (300 ms) keep the failure tests fast.
 
 ## Less setup with the test framework packages
-`Rony.Net.Xunit`, `Rony.Net.NUnit` and `Rony.Net.MSTest` have a `MockServerTest` base class that creates, starts,
+`Rony.Net.Xunit`, `Rony.Net.NUnit`, `Rony.Net.MSTest` and `Rony.Net.TUnit` have a `MockServerTest` base class that creates, starts,
 logs and disposes a server for every test. See [Test Framework Integration](Test-Framework-Integration).
 
 ## Share one server between tests
