@@ -1,6 +1,6 @@
 ---
 name: release
-description: Prepare a pull request, a version bump or a release of Rony.Net. Use for `/release pr`, `/release bump X.Y.Z` and `/release publish`, and whenever a hand-over needs a PR title and description. Checks everything, then gives the user the commands to run; it never commits, pushes, tags or publishes itself.
+description: Prepare a pull request, a version bump or a release of Rony.Net. Use for `/release pr`, `/release bump X.Y.Z` and `/release publish`, and whenever a hand-over needs a PR title and description. Checks everything, then gives the user the commands to run; it commits, pushes, tags or publishes only when the user asks for it.
 argument-hint: "pr | bump X.Y.Z | publish"
 ---
 
@@ -8,8 +8,8 @@ argument-hint: "pr | bump X.Y.Z | publish"
 
 Mode: `$ARGUMENTS`
 
-You prepare and check; the user runs every command that commits, pushes, tags or publishes (see "Rules" in
-`CLAUDE.md`). Give each command in its own `bash` block. If a check fails, stop, say what failed and how to fix
+You prepare and check. Commands that commit, push, tag or publish run only when the user asks for them (see "Rules"
+in `CLAUDE.md`); otherwise give them to the user. Give each command in its own `bash` block. If a check fails, stop, say what failed and how to fix
 it, and give no commands after that point.
 
 The release itself is done by `.github/workflows/release.yml` when a lowercase `v*` tag is pushed. It fails
@@ -55,7 +55,8 @@ Run on a branch named `fix/release-X.Y.Z-version` or as the last step of the fea
    `gh secret list`: `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` exist (the `image` job of `release.yml` pushes the
    Docker image to ghcr.io and Docker Hub and fails without them; NuGet is already published by then, so a failed
    `image` job is re-run with `gh run rerun <id> --failed` once the cause is fixed).
-3. Give the commands, to be run in the main checkout (not a worktree):
+3. When the user asked to release, run these in the main checkout (not a worktree; `git tag` asks for permission);
+   otherwise give them to the user:
 
    ```bash
    git switch main && git pull --ff-only
@@ -64,7 +65,7 @@ Run on a branch named `fix/release-X.Y.Z-version` or as the last step of the fea
    git tag -m "Rony.Net X.Y.Z" vX.Y.Z && git push origin vX.Y.Z
    ```
    The user's git signs tags (`tag.gpgsign`), and a signed tag needs a message: without `-m` git opens an editor.
-4. After the user has pushed the tag: `gh run list --workflow release.yml --limit 1` until it has finished, then
+4. After the tag is pushed: `gh run list --workflow release.yml --limit 1` until it has finished, then
    `gh release view vX.Y.Z`: the body must start with the description from `docs/releases/X.Y.Z.md`. If a
    release was published without it, write the file and, only when the user asks, update the release with
    `gh release edit vX.Y.Z --notes-file <file with the description and the generated list>`. nuget.org lists a new version only after validation, often 10–30 minutes later;
@@ -72,7 +73,7 @@ Run on a branch named `fix/release-X.Y.Z-version` or as the last step of the fea
    The `image` job must be green too. After the first image release the package `ghcr.io/archofthings/rony` is
    private: tell the user to make it public once in its package settings on GitHub.
 5. If the release run failed, read its log (`gh run view <id> --log-failed`) and fix the cause on a branch. A tag
-   that points at the wrong commit is deleted and pushed again by the user only; say so and give the commands.
+   that points at the wrong commit is deleted and pushed again only with the user's explicit go; say so and give the commands.
 
 ## A new package
 Its ID must start with `Rony.Net` (the Trusted Publishing policy uses the glob `Rony.Net*`), it takes its version
