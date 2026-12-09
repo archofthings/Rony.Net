@@ -126,11 +126,12 @@ Small, single-file changes (typo, doc fix, one-line fix): do it directly, then r
 relevant tests.
 
 ## Rules
-- **I do all commits and pushes. Neither the orchestrator nor any subagent runs `git commit`, `git push`,
-  `git tag`, or anything else that creates or rewrites commits (`merge`, `rebase`, `cherry-pick`, `revert`,
-  `commit --amend`, `stash` included).** `.claude/settings.json` denies commit, push and tag. Leave finished work
-  in the working tree.
-- **Whenever a commit is due, the orchestrator proposes it as a command I can copy and run as it is:** one `bash`
+- **The orchestrator commits, pushes, opens and merges PRs, and tags releases only when I ask.** "Push, create PR
+  and merge" is a go for that whole chain without further questions; "release" or "tag" is a go for the tag of a
+  merged bump. `git tag` asks for my permission every time (`.claude/settings.json`). Subagents never commit,
+  push, tag or rewrite history (`merge`, `rebase`, `cherry-pick`, `revert`, `commit --amend`, `stash`); they
+  leave finished work in the working tree.
+- **Whenever a commit is due and I have not said to go ahead, the orchestrator proposes it as a command I can copy and run as it is:** one `bash`
   block per commit, containing `git add <the exact paths>` and `git commit -m "<message>"` joined with `&&`.
   - One logical change per commit; several commits are given in the order to run them.
   - Explicit paths only (never `git add -A` or `.`), covering every file of that change, new files included.
